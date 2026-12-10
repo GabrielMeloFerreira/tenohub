@@ -3,11 +3,14 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useIsMutating } from '@tanstack/react-query'
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
+import { NotebookPen, Plus } from 'lucide-react'
 
+import { useIsMac } from '@/components/layout/NavSidebar'
 import type { FolderWithCount } from '@/features/folders/types'
 import type { Tag } from '@/features/tags/types'
 import { deepEqual } from '@/lib/deep-equal'
-import { useUiStore } from '@/stores/ui-store'
+import { cn } from '@/lib/utils'
+import { useUiStore, type NoteWidth } from '@/stores/ui-store'
 import { editorExtensions } from '../editor-extensions'
 import { useHasQueuedSave } from '../hooks/useNotes'
 import { noteIdOf } from '../sync/pending'
@@ -24,6 +27,11 @@ export interface NoteEditorProps {
   folders: FolderWithCount[]
   noteTags: Tag[]
   focusMode: boolean
+  /** Lista de notas recolhida (ver NoteTopBar). */
+  listCollapsed?: boolean
+  onToggleList?: () => void
+  noteWidth: NoteWidth
+  onToggleWidth: () => void
   onChangeContent: (noteId: string, content: JSONContent) => void
   onFlush: (noteId: string) => void
   onMove: (noteId: string, folderId: string | null) => void
@@ -36,6 +44,8 @@ export interface NoteEditorProps {
   onToggleFocusMode: () => void
   /** Celular: volta para a lista. */
   onBack?: () => void
+  /** Botão "Nova nota" quando nenhuma nota está aberta. */
+  onCreateNote?: () => void
   emptyText?: string
 }
 
@@ -44,6 +54,10 @@ export default function NoteEditor({
   folders,
   noteTags,
   focusMode,
+  listCollapsed,
+  onToggleList,
+  noteWidth,
+  onToggleWidth,
   onChangeContent,
   onFlush,
   onMove,
@@ -55,8 +69,10 @@ export default function NoteEditor({
   tagSuggestions,
   onToggleFocusMode,
   onBack,
+  onCreateNote,
   emptyText = 'Selecione uma nota ou crie uma nova.',
 }: NoteEditorProps) {
+  const mod = useIsMac() ? '⌘' : 'Ctrl'
   // Nota carregada no editor (id + versão do servidor em que o conteúdo se baseia).
   const loaded = useRef<{ id: string; version: number } | null>(null)
 
@@ -136,8 +152,27 @@ export default function NoteEditor({
 
   if (!note) {
     return (
-      <div className="hidden h-full flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground md:flex">
-        {emptyText}
+      <div className="hidden h-full flex-1 flex-col items-center justify-center gap-3 px-6 text-center md:flex">
+        <NotebookPen size={28} className="text-muted-foreground/50" aria-hidden="true" />
+        <p className="text-sm text-muted-foreground">{emptyText}</p>
+        {onCreateNote && (
+          <button
+            type="button"
+            onClick={onCreateNote}
+            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
+          >
+            <Plus size={14} />
+            Nova nota
+          </button>
+        )}
+        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground/80">
+          <span>
+            <kbd className="rounded border border-border px-1 font-sans">{mod} Alt N</kbd> nova nota
+          </span>
+          <span>
+            <kbd className="rounded border border-border px-1 font-sans">{mod} K</kbd> buscar e comandos
+          </span>
+        </p>
       </div>
     )
   }
@@ -153,6 +188,10 @@ export default function NoteEditor({
         isFavorite={note.isFavorite}
         isPinned={note.isPinned}
         focusMode={focusMode}
+        listCollapsed={listCollapsed}
+        onToggleList={onToggleList}
+        noteWidth={noteWidth}
+        onToggleWidth={onToggleWidth}
         onMove={(folderId) => onMove(id, folderId)}
         onToggleFavorite={() => onSetFavorite(id, !note.isFavorite)}
         onTogglePinned={() => onSetPinned(id, !note.isPinned)}
@@ -164,7 +203,14 @@ export default function NoteEditor({
       <ToolBar editor={editor} />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={focusMode ? 'mx-auto w-full max-w-3xl px-6 pt-8 pb-24' : 'w-full px-3 pt-5 pb-20'}>
+        {/* Coluna centralizada (largura confortável de leitura) ou a tela toda. */}
+        <div
+          className={cn(
+            'mx-auto w-full px-4 pb-24 md:px-8',
+            focusMode ? 'pt-8' : 'pt-5',
+            noteWidth === 'centered' && 'max-w-3xl'
+          )}
+        >
           {/* key: trocar de nota remonta a barra e zera o campo de tag. */}
           <NoteMetaBar
             key={id}

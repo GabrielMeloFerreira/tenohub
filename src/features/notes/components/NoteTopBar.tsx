@@ -6,6 +6,9 @@ import {
   Maximize2,
   Minimize2,
   MoreHorizontal,
+  MoveHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pin,
   PinOff,
   Share2,
@@ -17,6 +20,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/compo
 import FolderPicker from '@/features/folders/components/FolderPicker'
 import type { FolderWithCount } from '@/features/folders/types'
 import { cn } from '@/lib/utils'
+import type { NoteWidth } from '@/stores/ui-store'
 import { getStatelessButtonClass } from '../styles'
 
 interface NoteTopBarProps {
@@ -26,6 +30,11 @@ interface NoteTopBarProps {
   isFavorite: boolean
   isPinned: boolean
   focusMode: boolean
+  /** Lista de notas recolhida. Sem `onToggleList` (celular, modo foco), não há botão. */
+  listCollapsed?: boolean
+  onToggleList?: () => void
+  noteWidth: NoteWidth
+  onToggleWidth: () => void
   onMove: (folderId: string | null) => void
   onToggleFavorite: () => void
   onTogglePinned: () => void
@@ -41,6 +50,10 @@ export default function NoteTopBar({
   isFavorite,
   isPinned,
   focusMode,
+  listCollapsed = false,
+  onToggleList,
+  noteWidth,
+  onToggleWidth,
   onMove,
   onToggleFavorite,
   onTogglePinned,
@@ -64,6 +77,18 @@ export default function NoteTopBar({
             className={cn(getStatelessButtonClass(), 'md:hidden')}
           >
             <ArrowLeft size={16} />
+          </button>
+        )}
+        {onToggleList && (
+          <button
+            type="button"
+            onClick={onToggleList}
+            title={listCollapsed ? 'Mostrar a lista de notas (Ctrl/⌘ \\)' : 'Recolher a lista de notas (Ctrl/⌘ \\)'}
+            aria-label={listCollapsed ? 'Mostrar a lista de notas' : 'Recolher a lista de notas'}
+            aria-pressed={listCollapsed}
+            className={cn(getStatelessButtonClass(), 'hidden md:inline-flex')}
+          >
+            {listCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
         )}
         <FolderPicker folders={folders} value={folderId} onChange={onMove} variant="breadcrumb" />
@@ -111,6 +136,10 @@ export default function NoteTopBar({
             <MenuItem onClick={onTogglePinned}>
               {isPinned ? <PinOff /> : <Pin />}
               {isPinned ? 'Desafixar do topo' : 'Fixar no topo'}
+            </MenuItem>
+            <MenuItem onClick={onToggleWidth} className="hidden md:flex">
+              <MoveHorizontal />
+              {noteWidth === 'full' ? 'Texto centralizado' : 'Texto em largura total'}
             </MenuItem>
             <MenuItem onClick={onToggleFocusMode}>
               {focusMode ? <Minimize2 /> : <Maximize2 />}

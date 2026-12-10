@@ -43,6 +43,7 @@ export default function SettingsView({ user, plan, onOpenPro }: SettingsViewProp
     [`${mod} K`, 'Paleta de comandos: buscar, criar e navegar'],
     [`${mod} Alt N`, 'Nova nota'],
     [`${mod} B`, 'Mostrar/esconder a barra lateral'],
+    [`${mod} \\`, 'Mostrar/recolher a lista de notas'],
     ['Esc', 'Sair do modo foco'],
     ['F2', 'Renomear a pasta ou tag selecionada'],
   ]

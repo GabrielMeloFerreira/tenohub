@@ -349,7 +349,8 @@ function StatsStrip({ stats }: { stats: Stats }) {
 
   return (
     // Celular: faixa que rola para o lado; desktop: quatro colunas.
-    <div className="-mx-4 mt-5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 lg:grid lg:grid-cols-4 lg:overflow-visible">
+    // scroll-px-4: o encaixe (snap) respeita a margem, senão o 1º cartão cola na borda.
+    <div className="-mx-4 mt-5 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0 lg:grid lg:grid-cols-4 lg:overflow-visible">
       {cards.map((c) => (
         <div
           key={c.label}

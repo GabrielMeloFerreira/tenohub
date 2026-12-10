@@ -80,8 +80,9 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
             <h2 className="font-serif text-3xl leading-tight font-normal tracking-tight text-foreground">
               Seu <em className="text-primary">calendário</em>
             </h2>
-            <p className="mt-1 text-xs text-muted-foreground capitalize">
-              {MONTHS_LONG[cursor.month]} de {cursor.year} · prazos das tarefas
+            <p className="mt-1 text-xs text-muted-foreground">
+              {/* Só o mês com maiúscula ("Dezembro de 2026"), não cada palavra. */}
+              <span className="capitalize">{MONTHS_LONG[cursor.month]}</span> de {cursor.year} · prazos das tarefas
             </p>
           </div>
           <div className="flex items-center gap-1">

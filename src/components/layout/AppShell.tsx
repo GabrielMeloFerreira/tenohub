@@ -10,7 +10,10 @@ import {
   FilePlus,
   LogOut,
   Moon,
+  MoveHorizontal,
   NotebookText,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Sparkles,
   SquareKanban,
@@ -58,7 +61,7 @@ import { mutate } from '@/lib/mutate'
 import type { PlanInfo } from '@/lib/plan'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
 import { toast } from '@/lib/toast'
-import { readStoredTaskView, useUiStore, type ListFilter, type View } from '@/stores/ui-store'
+import { readStoredNoteLayout, readStoredTaskView, useUiStore, type ListFilter, type View } from '@/stores/ui-store'
 import NavSidebar from './NavSidebar'
 
 export type AppUser = { name: string; email: string; avatarUrl: string | null }
@@ -122,6 +125,10 @@ export default function AppShell({
   const selectNote = useUiStore((s) => s.selectNote)
   const setFocusMode = useUiStore((s) => s.setFocusMode)
   const setSearchQuery = useUiStore((s) => s.setSearchQuery)
+  const noteListCollapsed = useUiStore((s) => s.noteListCollapsed)
+  const setNoteListCollapsed = useUiStore((s) => s.setNoteListCollapsed)
+  const noteWidth = useUiStore((s) => s.noteWidth)
+  const setNoteWidth = useUiStore((s) => s.setNoteWidth)
 
   // open = barra lateral aberta no desktop (Ctrl/⌘ B alterna; no celular vira gaveta).
   const { isMobile, setOpenMobile, open: sidebarOpen } = useSidebar()
@@ -288,11 +295,20 @@ export default function AppShell({
     [setFocusMode]
   )
 
-  // Visão de tarefas da última visita.
+  // Visão de tarefas e layout das notas da última visita (neste aparelho).
   useEffect(() => {
     const stored = readStoredTaskView()
-    if (stored) useUiStore.setState({ taskView: stored })
+    useUiStore.setState({ ...(stored ? { taskView: stored } : {}), ...readStoredNoteLayout() })
   }, [])
+
+  const toggleNoteList = useCallback(
+    () => setNoteListCollapsed(!useUiStore.getState().noteListCollapsed),
+    [setNoteListCollapsed]
+  )
+  const toggleNoteWidth = useCallback(
+    () => setNoteWidth(useUiStore.getState().noteWidth === 'full' ? 'centered' : 'full'),
+    [setNoteWidth]
+  )
 
   // Atalhos do ícone do app instalado (manifest): ?tela=tarefas, ?acao=nova-nota…
   useEffect(() => {
@@ -319,13 +335,17 @@ export default function AppShell({
       } else if (mod && e.altKey && e.code === 'KeyN') {
         e.preventDefault()
         handleCreateNote()
+      } else if (mod && !e.altKey && e.key === '\\') {
+        // Ctrl/⌘ \ : recolhe ou mostra a lista de notas (como no Notion).
+        e.preventDefault()
+        toggleNoteList()
       } else if (e.key === 'Escape' && useUiStore.getState().focusMode) {
         setFocusMode(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [setView, setFocusMode, handleCreateNote])
+  }, [setView, setFocusMode, handleCreateNote, toggleNoteList])
 
   // ── Paleta de comandos ───────────────────────────────────────────────────────
   const paletteOpen = useUiStore((s) => s.paletteOpen)
@@ -365,6 +385,26 @@ export default function AppShell({
         keywords: 'tema claro escuro dark light',
         run: () => saveAppearance(qc, { theme: dark ? 'paper' : 'dark' }),
       },
+      {
+        id: 'toggle-note-list',
+        label: noteListCollapsed ? 'Mostrar a lista de notas' : 'Recolher a lista de notas',
+        icon: noteListCollapsed ? PanelLeftOpen : PanelLeftClose,
+        group: 'Aparência',
+        shortcut: 'Ctrl \\',
+        keywords: 'painel esconder expandir editor maior',
+        run: () => {
+          if (useUiStore.getState().view !== 'search') setView('notes')
+          toggleNoteList()
+        },
+      },
+      {
+        id: 'toggle-note-width',
+        label: noteWidth === 'full' ? 'Texto da nota centralizado' : 'Texto da nota em largura total',
+        icon: MoveHorizontal,
+        group: 'Aparência',
+        keywords: 'largura largo centralizar coluna',
+        run: toggleNoteWidth,
+      },
       focusSession
         ? { id: 'focus-stop', label: 'Encerrar a sessão de foco', icon: TimerOff, group: 'Foco', run: () => stopFocus(qc) }
         : { id: 'focus-start', label: 'Iniciar foco de 25 min', icon: Timer, group: 'Foco', keywords: 'pomodoro', run: () => startFocus(null, 25) },
@@ -381,7 +421,7 @@ export default function AppShell({
       })
     }
     return list
-  }, [handleCreateNote, setListFilter, setTaskView, setView, qc, focusSession, signOut, appearanceState.saved.theme, installState, isPro, openPro])
+  }, [handleCreateNote, setListFilter, setTaskView, setView, qc, focusSession, signOut, appearanceState.saved.theme, installState, isPro, openPro, noteListCollapsed, noteWidth, toggleNoteList, toggleNoteWidth])
 
   const handlePaletteCreateTask = useCallback(
     (text: string) => {
@@ -425,6 +465,8 @@ export default function AppShell({
 
   // Modo foco só faz sentido com uma nota aberta.
   const inFocus = focusMode && !isMobile && selectedNote !== null && (view === 'notes' || view === 'search')
+  // Lista recolhida só no desktop e com nota aberta (sem nota, a lista é o que há para ver).
+  const listHidden = inFocus || (noteListCollapsed && !isMobile && selectedNote !== null)
 
   const editor = (
     <NoteEditor
@@ -432,6 +474,10 @@ export default function AppShell({
       folders={folders}
       noteTags={selectedNoteTags}
       focusMode={inFocus}
+      listCollapsed={noteListCollapsed}
+      onToggleList={inFocus || isMobile ? undefined : toggleNoteList}
+      noteWidth={noteWidth}
+      onToggleWidth={toggleNoteWidth}
       onChangeContent={updateContent}
       onFlush={flushNote}
       onMove={moveNote}
@@ -443,6 +489,7 @@ export default function AppShell({
       tagSuggestions={tagsApi.suggestionsForNote}
       onToggleFocusMode={toggleFocusMode}
       onBack={() => selectNote(null)}
+      onCreateNote={handleCreateNote}
     />
   )
 
@@ -451,7 +498,7 @@ export default function AppShell({
     case 'search':
       content = (
         <>
-          {!inFocus && (
+          {!listHidden && (
             <SearchPanel
               notes={sortedNotes}
               query={searchQuery}
@@ -515,7 +562,7 @@ export default function AppShell({
     default:
       content = (
         <>
-          {!inFocus && (
+          {!listHidden && (
             <NoteList
               title={listTitle}
               notes={visibleNotes}

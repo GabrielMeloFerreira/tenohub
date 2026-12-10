@@ -185,10 +185,17 @@ export default function NavSidebar({
         <SidebarGroup>
           <SidebarGroupContent>{tags}</SidebarGroupContent>
         </SidebarGroup>
+
+        {/* Dentro da área que rola: em telas baixas (celular) não cobre pastas e tags;
+            com espaço sobrando, o mt-auto o leva para o fim da barra. */}
+        {plan.tier !== 'pro' && (
+          <div className="mt-auto pt-2">
+            <UpgradeCard onOpen={go(onOpenPro)} />
+          </div>
+        )}
       </SidebarContent>
 
       {focusPanel}
-      {plan.tier !== 'pro' && <UpgradeCard onOpen={go(onOpenPro)} />}
 
       <SidebarFooter>
         <SidebarMenu>
