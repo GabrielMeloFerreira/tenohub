@@ -19,6 +19,19 @@ function isEmptyBlock(node: JSONContent | undefined): boolean {
  * Garante título + pelo menos um parágrafo de corpo quando a nota está vazia,
  * para o placeholder do corpo aparecer e ser clicável.
  */
+/**
+ * Cópia do documento do editor em objetos JavaScript comuns.
+ *
+ * O ProseMirror cria os `attrs` de cada nó e marca com `Object.create(null)`. Ao enviar
+ * isso numa Server Action, o React não reconhece como objeto simples e troca por uma
+ * referência temporária que não chega ao servidor: o banco recebia o documento SEM os
+ * atributos (nível dos títulos, checkbox marcado, alinhamento, endereço de links e de
+ * imagens). Sempre salvar o resultado desta função, nunca `editor.getJSON()` direto.
+ */
+export function toPlainDoc(doc: JSONContent): JSONContent {
+  return JSON.parse(JSON.stringify(doc)) as JSONContent
+}
+
 export function ensureTitleBodyDoc(doc: JSONContent | undefined): JSONContent {
   if (!doc?.content?.length) return emptyDoc()
 

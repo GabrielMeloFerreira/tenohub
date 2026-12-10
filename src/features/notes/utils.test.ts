@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
+import { Schema } from '@tiptap/pm/model'
+
 import {
   countWords,
   docFromTitleAndText,
   emptyDoc,
   ensureTitleBodyDoc,
+  toPlainDoc,
   extractPlainText,
   formatRelativePast,
   previewFromDoc,
@@ -105,5 +108,33 @@ describe('formatRelativePast', () => {
 
   it('data inválida vira texto vazio', () => {
     expect(formatRelativePast('não é data')).toBe('')
+  })
+})
+
+describe('toPlainDoc', () => {
+  // Schema mínimo: o ProseMirror cria `attrs` com Object.create(null), que a Server
+  // Action do React não serializa (os atributos sumiam no banco).
+  const schema = new Schema({
+    nodes: {
+      doc: { content: 'block+' },
+      text: {},
+      heading: { group: 'block', content: 'text*', attrs: { level: { default: 1 } } },
+      taskItem: { group: 'block', content: 'text*', attrs: { checked: { default: false } } },
+    },
+  })
+
+  it('devolve objetos comuns, preservando os atributos', () => {
+    const node = schema.node('doc', null, [
+      schema.node('heading', { level: 2 }, [schema.text('Título')]),
+      schema.node('taskItem', { checked: true }, [schema.text('feito')]),
+    ])
+    const raw = node.toJSON()
+    expect(Object.getPrototypeOf(raw.content[0].attrs)).toBeNull()
+
+    const plain = toPlainDoc(raw)
+    const [heading, task] = plain.content!
+    expect(Object.getPrototypeOf(heading.attrs)).toBe(Object.prototype)
+    expect(heading.attrs).toEqual({ level: 2 })
+    expect(task.attrs).toEqual({ checked: true })
   })
 })

@@ -15,7 +15,7 @@ import { editorExtensions } from '../editor-extensions'
 import { useHasQueuedSave } from '../hooks/useNotes'
 import { noteIdOf } from '../sync/pending'
 import type { Note } from '../types'
-import { countChars, countWords, ensureTitleBodyDoc, extractPlainText } from '../utils'
+import { countChars, countWords, ensureTitleBodyDoc, extractPlainText, toPlainDoc } from '../utils'
 import NoteMetaBar from './NoteMetaBar'
 import NoteStatusBar from './NoteStatusBar'
 import NoteTopBar from './NoteTopBar'
@@ -93,7 +93,8 @@ export default function NoteEditor({
     },
     onUpdate: ({ editor }) => {
       const id = loaded.current?.id
-      if (id) callbacks.current.onChangeContent(id, editor.getJSON())
+      // toPlainDoc: sem isso os atributos (títulos, checkboxes, links, imagens) não são salvos.
+      if (id) callbacks.current.onChangeContent(id, toPlainDoc(editor.getJSON()))
     },
     onBlur: () => {
       const id = loaded.current?.id
