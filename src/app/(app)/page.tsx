@@ -1,20 +1,31 @@
 import AppShell from '@/components/layout/AppShell'
+import { getAppearance } from '@/features/appearance/server/queries'
 import { listFolders } from '@/features/folders/server/queries'
 import { listNotes } from '@/features/notes/server/queries'
 import { listNoteTagLinks, listTags } from '@/features/tags/server/queries'
 import { listTasks } from '@/features/tasks/server/queries'
 import { requireUser } from '@/server/auth'
+import { getPlan } from '@/server/plan'
 
 export default async function Home() {
   const user = await requireUser()
-  const [initialNotes, initialFolders, initialTags, initialNoteTagLinks, initialTasks] =
-    await Promise.all([
-      listNotes(user.id),
-      listFolders(user.id),
-      listTags(user.id),
-      listNoteTagLinks(user.id),
-      listTasks(user.id),
-    ])
+  const [
+    initialNotes,
+    initialFolders,
+    initialTags,
+    initialNoteTagLinks,
+    initialTasks,
+    appearance,
+    plan,
+  ] = await Promise.all([
+    listNotes(user.id),
+    listFolders(user.id),
+    listTags(user.id),
+    listNoteTagLinks(user.id),
+    listTasks(user.id),
+    getAppearance(user.id),
+    getPlan(user.id),
+  ])
 
   const meta = user.user_metadata ?? {}
   const name =
@@ -31,6 +42,8 @@ export default async function Home() {
       initialTags={initialTags}
       initialNoteTagLinks={initialNoteTagLinks}
       initialTasks={initialTasks}
+      appearance={appearance}
+      plan={plan}
       user={{ name, email: user.email ?? '', avatarUrl: avatarUrl ?? null }}
     />
   )

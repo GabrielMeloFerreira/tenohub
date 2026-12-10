@@ -13,63 +13,216 @@
 :root {
   --radius: 0.625rem;
 
-  --background: oklch(0.99 0.002 70);
-  --foreground: oklch(0.18 0.006 60);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.006 60);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.006 60);
-  --primary: oklch(0.62 0.15 45);
-  --primary-foreground: oklch(0.99 0.005 70);
-  --secondary: oklch(0.96 0.004 70);
-  --secondary-foreground: oklch(0.22 0.006 60);
-  --muted: oklch(0.96 0.004 70);
-  --muted-foreground: oklch(0.52 0.008 65);
-  --accent: oklch(0.96 0.004 70);
-  --accent-foreground: oklch(0.22 0.006 60);
-  --destructive: oklch(0.58 0.21 27);
-  --border: oklch(0.91 0.004 70);
-  --input: oklch(0.91 0.004 70);
-  --ring: oklch(0.62 0.15 45);
+  /* Papel (claro) — paleta do mock do Tenohub */
+  --background: #f8f5ee;
+  --foreground: #1c160e;
+  --card: #ffffff;
+  --card-foreground: #1c160e;
+  --popover: #ffffff;
+  --popover-foreground: #1c160e;
+  --primary: #b4561f;
+  --primary-foreground: #ffffff;
+  --secondary: #efeadf;
+  --secondary-foreground: #2b241a;
+  --muted: #efeadf;
+  --muted-foreground: #675e4f;
+  --accent: #efeadf;
+  --accent-foreground: #2b241a;
+  --destructive: #c0392b;
+  --border: #e3dcce;
+  --input: #e3dcce;
+  --ring: #b4561f;
 
-  --sidebar: oklch(0.97 0.003 70);
-  --sidebar-foreground: oklch(0.18 0.006 60);
-  --sidebar-primary: oklch(0.62 0.15 45);
-  --sidebar-primary-foreground: oklch(0.99 0.005 70);
-  --sidebar-accent: oklch(0.94 0.004 70);
-  --sidebar-accent-foreground: oklch(0.22 0.006 60);
-  --sidebar-border: oklch(0.91 0.004 70);
-  --sidebar-ring: oklch(0.62 0.15 45);
+  --sidebar: #f1ece2;
+  --sidebar-foreground: #1c160e;
+  --sidebar-primary: #b4561f;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e7e1d4;
+  --sidebar-accent-foreground: #1c160e;
+  --sidebar-border: #e3dcce;
+  --sidebar-ring: #b4561f;
 }
 
+/* Escuro — tom quente do mock */
 .dark {
-  --background: oklch(0.155 0.004 60);
-  --foreground: oklch(0.92 0.006 70);
-  --card: oklch(0.205 0.005 60);
-  --card-foreground: oklch(0.92 0.006 70);
-  --popover: oklch(0.205 0.005 60);
-  --popover-foreground: oklch(0.92 0.006 70);
-  --primary: oklch(0.72 0.14 48);
-  --primary-foreground: oklch(0.18 0.02 48);
-  --secondary: oklch(0.26 0.006 60);
-  --secondary-foreground: oklch(0.92 0.006 70);
-  --muted: oklch(0.245 0.005 60);
-  --muted-foreground: oklch(0.66 0.008 70);
-  --accent: oklch(0.26 0.006 60);
-  --accent-foreground: oklch(0.92 0.006 70);
-  --destructive: oklch(0.65 0.19 25);
-  --border: oklch(0.29 0.006 60);
-  --input: oklch(0.29 0.006 60);
-  --ring: oklch(0.72 0.14 48);
+  --background: #1a1612;
+  --foreground: #f2ebdc;
+  --card: #221e18;
+  --card-foreground: #f2ebdc;
+  --popover: #221e18;
+  --popover-foreground: #f2ebdc;
+  --primary: #e8a06a;
+  --primary-foreground: #2a1608;
+  --secondary: #2a251e;
+  --secondary-foreground: #f2ebdc;
+  --muted: #2a251e;
+  --muted-foreground: #a39985;
+  --accent: #2a251e;
+  --accent-foreground: #f2ebdc;
+  --destructive: #e5604d;
+  --border: #322c24;
+  --input: #322c24;
+  --ring: #e8a06a;
 
-  --sidebar: oklch(0.135 0.004 60);
-  --sidebar-foreground: oklch(0.92 0.006 70);
-  --sidebar-primary: oklch(0.72 0.14 48);
-  --sidebar-primary-foreground: oklch(0.18 0.02 48);
-  --sidebar-accent: oklch(0.245 0.005 60);
-  --sidebar-accent-foreground: oklch(0.92 0.006 70);
-  --sidebar-border: oklch(0.26 0.006 60);
-  --sidebar-ring: oklch(0.72 0.14 48);
+  --sidebar: #15120e;
+  --sidebar-foreground: #f2ebdc;
+  --sidebar-primary: #e8a06a;
+  --sidebar-primary-foreground: #2a1608;
+  --sidebar-accent: #2a251e;
+  --sidebar-accent-foreground: #f2ebdc;
+  --sidebar-border: #2a251e;
+  --sidebar-ring: #e8a06a;
+}
+
+/* Grafite — cinza neutro */
+html[data-theme='graphite'] {
+  --background: #1e1f22;
+  --foreground: #e3e5e8;
+  --card: #2b2d31;
+  --card-foreground: #e3e5e8;
+  --popover: #2b2d31;
+  --popover-foreground: #e3e5e8;
+  --secondary: #313338;
+  --secondary-foreground: #e3e5e8;
+  --muted: #313338;
+  --muted-foreground: #a3a8b0;
+  --accent: #313338;
+  --accent-foreground: #e3e5e8;
+  --border: #3a3d44;
+  --input: #3a3d44;
+  --sidebar: #17181a;
+  --sidebar-foreground: #e3e5e8;
+  --sidebar-accent: #2b2d31;
+  --sidebar-accent-foreground: #e3e5e8;
+  --sidebar-border: #2b2d31;
+}
+
+/* Onyx — preto total (economiza bateria em telas OLED) */
+html[data-theme='onyx'] {
+  --background: #000000;
+  --foreground: #ececec;
+  --card: #111111;
+  --card-foreground: #ececec;
+  --popover: #141414;
+  --popover-foreground: #ececec;
+  --secondary: #1a1a1a;
+  --secondary-foreground: #ececec;
+  --muted: #1a1a1a;
+  --muted-foreground: #9c9c9c;
+  --accent: #1a1a1a;
+  --accent-foreground: #ececec;
+  --border: #262626;
+  --input: #262626;
+  --sidebar: #000000;
+  --sidebar-foreground: #ececec;
+  --sidebar-accent: #1a1a1a;
+  --sidebar-accent-foreground: #ececec;
+  --sidebar-border: #1f1f1f;
+}
+
+/* Temas Pro com gradiente: superfícies translúcidas sobre o fundo colorido. */
+html[data-gradient].dark {
+  --foreground: #f4f2f8;
+  --card: rgb(255 255 255 / 0.07);
+  --card-foreground: #f4f2f8;
+  --popover: color-mix(in oklab, var(--app-base) 96%, white 4%);
+  --popover-foreground: #f4f2f8;
+  --background: rgb(0 0 0 / 0.28);
+  --secondary: rgb(255 255 255 / 0.09);
+  --secondary-foreground: #f4f2f8;
+  --muted: rgb(255 255 255 / 0.09);
+  --muted-foreground: rgb(240 238 250 / 0.72);
+  --accent: rgb(255 255 255 / 0.09);
+  --accent-foreground: #f4f2f8;
+  --border: rgb(255 255 255 / 0.13);
+  --input: rgb(255 255 255 / 0.16);
+  --sidebar: rgb(0 0 0 / 0.32);
+  --sidebar-foreground: #f4f2f8;
+  --sidebar-accent: rgb(255 255 255 / 0.1);
+  --sidebar-accent-foreground: #f4f2f8;
+  --sidebar-border: rgb(255 255 255 / 0.1);
+}
+html[data-gradient]:not(.dark) {
+  --foreground: #221b2a;
+  --card: rgb(255 255 255 / 0.68);
+  --card-foreground: #221b2a;
+  --popover: color-mix(in oklab, var(--app-base) 30%, white 70%);
+  --popover-foreground: #221b2a;
+  --background: rgb(255 255 255 / 0.45);
+  --secondary: rgb(40 20 60 / 0.06);
+  --secondary-foreground: #221b2a;
+  --muted: rgb(40 20 60 / 0.06);
+  --muted-foreground: rgb(34 27 42 / 0.7);
+  --accent: rgb(40 20 60 / 0.06);
+  --accent-foreground: #221b2a;
+  --border: rgb(40 20 60 / 0.12);
+  --input: rgb(40 20 60 / 0.14);
+  --sidebar: rgb(255 255 255 / 0.32);
+  --sidebar-foreground: #221b2a;
+  --sidebar-accent: rgb(255 255 255 / 0.55);
+  --sidebar-accent-foreground: #221b2a;
+  --sidebar-border: rgb(40 20 60 / 0.1);
+}
+
+html[data-theme='aurora'] {
+  --app-base: #161a3a;
+  --app-gradient: linear-gradient(135deg, #0f3b45 0%, #1d1f5a 55%, #4a1d5c 100%);
+  --primary: #7fe0c9;
+  --primary-foreground: #0c2a26;
+}
+html[data-theme='sunset'] {
+  --app-base: #4a1f33;
+  --app-gradient: linear-gradient(160deg, #3b1d3e 0%, #6a2338 45%, #8a4a1d 100%);
+  --primary: #ffb38a;
+  --primary-foreground: #3a1508;
+}
+html[data-theme='ocean'] {
+  --app-base: #0c2742;
+  --app-gradient: linear-gradient(160deg, #0a1a33 0%, #0d3150 50%, #0b4a4a 100%);
+  --primary: #6cc4f0;
+  --primary-foreground: #06263a;
+}
+html[data-theme='forest'] {
+  --app-base: #172b1d;
+  --app-gradient: linear-gradient(160deg, #0d1f16 0%, #1c3322 50%, #33401a 100%);
+  --primary: #a6d97f;
+  --primary-foreground: #18300c;
+}
+html[data-theme='sakura'] {
+  --app-base: #f6e1ef;
+  --app-gradient: linear-gradient(160deg, #fde4ee 0%, #f5e1f6 50%, #e6e3fb 100%);
+  --primary: #b83c69;
+  --primary-foreground: #ffffff;
+}
+html[data-theme='mint'] {
+  --app-base: #dff3ef;
+  --app-gradient: linear-gradient(160deg, #dcf5ea 0%, #ddf0f8 50%, #eef3dc 100%);
+  --primary: #17795a;
+  --primary-foreground: #ffffff;
+}
+html[data-theme] {
+  --ring: var(--primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-ring: var(--primary);
+}
+
+/* Cor de destaque escolhida (vence a do tema): um pouco mais escura no claro e mais
+   clara no escuro, para o texto sobre ela manter contraste. */
+html[data-accent] {
+  --primary: color-mix(in oklab, var(--accent-base) 85%, black);
+  --primary-foreground: var(--accent-fg, #ffffff);
+}
+html.dark[data-accent] {
+  --primary: color-mix(in oklab, var(--accent-base) 68%, white);
+  --primary-foreground: color-mix(in oklab, var(--accent-base) 25%, black);
+}
+
+html[data-gradient] {
+  background: var(--app-base) var(--app-gradient) fixed;
+}
+html[data-gradient] body {
+  background-color: transparent;
 }
 
 @theme inline {

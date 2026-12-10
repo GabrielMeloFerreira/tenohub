@@ -1,6 +1,6 @@
 'use client'
 
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import {
   Calendar,
   CheckSquare,
@@ -11,6 +11,7 @@ import {
   Settings,
   Star,
   Trash2,
+  X,
 } from 'lucide-react'
 
 import {
@@ -26,8 +27,10 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
+import ProBadge from '@/features/appearance/components/ProBadge'
 import { useSignOut } from '@/features/auth/hooks/useSignOut'
-import type { ListFilter, View } from '@/stores/ui-store'
+import type { PlanInfo } from '@/lib/plan'
+import type { ListFilter, TaskView, View } from '@/stores/ui-store'
 import UserAvatar from './UserAvatar'
 
 const noopSubscribe = () => () => {}
@@ -40,25 +43,33 @@ export function useIsMac() {
 
 interface NavSidebarProps {
   view: View
+  taskView: TaskView
   listFilter: ListFilter
   user: { name: string; email: string; avatarUrl: string | null }
+  plan: PlanInfo
+  onOpenPro: () => void
   counts: { all: number; favorites: number; openTasks: number }
   folders: React.ReactNode
   tags: React.ReactNode
   onChangeView: (view: View) => void
   onChangeFilter: (filter: ListFilter) => void
+  onOpenTasks: (taskView?: TaskView) => void
   onCreateNote: () => void
 }
 
 export default function NavSidebar({
   view,
+  taskView,
   listFilter,
   user,
+  plan,
+  onOpenPro,
   counts,
   folders,
   tags,
   onChangeView,
   onChangeFilter,
+  onOpenTasks,
   onCreateNote,
 }: NavSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar()
@@ -83,7 +94,20 @@ export default function NavSidebar({
           <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
           <div className="flex min-w-0 flex-col text-sm">
             <span className="truncate font-medium text-foreground">{user.name}</span>
-            <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              {plan.tier === 'pro' ? (
+                <>
+                  <ProBadge />
+                  {plan.trialDaysLeft !== null && (
+                    <span className="truncate">· {plan.trialDaysLeft} dias de teste</span>
+                  )}
+                </>
+              ) : (
+                <span className="truncate" title={user.email}>
+                  {user.email}
+                </span>
+              )}
+            </span>
           </div>
         </div>
 
@@ -132,8 +156,8 @@ export default function NavSidebar({
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={view === 'tasks'}
-                  onClick={go(() => onChangeView('tasks'))}
+                  isActive={view === 'tasks' && taskView !== 'calendar'}
+                  onClick={go(() => onOpenTasks())}
                 >
                   <CheckSquare />
                   <span>Tarefas</span>
@@ -142,8 +166,8 @@ export default function NavSidebar({
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={view === 'calendar'}
-                  onClick={go(() => onChangeView('calendar'))}
+                  isActive={view === 'tasks' && taskView === 'calendar'}
+                  onClick={go(() => onOpenTasks('calendar'))}
                 >
                   <Calendar />
                   <span>Calendário</span>
@@ -161,6 +185,8 @@ export default function NavSidebar({
           <SidebarGroupContent>{tags}</SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+
+      {plan.tier !== 'pro' && <UpgradeCard onOpen={go(onOpenPro)} />}
 
       <SidebarFooter>
         <SidebarMenu>
@@ -188,5 +214,47 @@ export default function NavSidebar({
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
+  )
+}
+
+const UPGRADE_DISMISSED = 'tenohub-upgrade-dismissed'
+const subscribeNoop = () => () => {}
+
+/** Convite discreto para o Pro (do mock do Tenohub). Some quando fechado. */
+function UpgradeCard({ onOpen }: { onOpen: () => void }) {
+  const dismissedAtLoad = useSyncExternalStore(
+    subscribeNoop,
+    () => localStorage.getItem(UPGRADE_DISMISSED) === '1',
+    () => true
+  )
+  const [dismissed, setDismissed] = useState(false)
+  if (dismissedAtLoad || dismissed) return null
+
+  return (
+    <div className="relative mx-2 mb-1 overflow-hidden rounded-xl bg-[linear-gradient(160deg,var(--primary),#9a3f18)] p-3 text-white shadow-sm">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_60%_at_100%_0%,rgba(255,255,255,.22),transparent_60%)]" />
+      <button
+        type="button"
+        aria-label="Fechar convite do Pro"
+        onClick={() => {
+          localStorage.setItem(UPGRADE_DISMISSED, '1')
+          setDismissed(true)
+        }}
+        className="absolute top-1.5 right-1.5 rounded p-0.5 text-white/70 hover:text-white"
+      >
+        <X size={12} />
+      </button>
+      <p className="relative text-xs font-semibold">Tenohub Pro</p>
+      <p className="relative mt-0.5 mb-2 text-[11px] leading-snug text-white/85">
+        Temas de cor exclusivos e cor de destaque personalizada.
+      </p>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="relative rounded-md bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#6b2f0f] hover:bg-white"
+      >
+        Conhecer o Pro
+      </button>
+    </div>
   )
 }

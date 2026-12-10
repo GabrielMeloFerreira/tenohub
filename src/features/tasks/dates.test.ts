@@ -37,11 +37,11 @@ describe('formatDue', () => {
 
 describe('taskGroup', () => {
   it.each([
-    [{ isDone: true, dueAt: null }, 'done'],
-    [{ isDone: false, dueAt: null }, 'someday'],
-    [{ isDone: false, dueAt: new Date(2026, 11, 9, 12) }, 'overdue'],
-    [{ isDone: false, dueAt: new Date(2026, 11, 10, 12) }, 'today'],
-    [{ isDone: false, dueAt: new Date(2026, 11, 12, 12) }, 'upcoming'],
+    [{ status: 'done', dueAt: null }, 'done'],
+    [{ status: 'todo', dueAt: null }, 'someday'],
+    [{ status: 'doing', dueAt: new Date(2026, 11, 9, 12) }, 'overdue'],
+    [{ status: 'todo', dueAt: new Date(2026, 11, 10, 12) }, 'today'],
+    [{ status: 'todo', dueAt: new Date(2026, 11, 12, 12) }, 'upcoming'],
   ] as const)('%o → %s', (task, expected) => {
     expect(taskGroup(task, now)).toBe(expected)
   })

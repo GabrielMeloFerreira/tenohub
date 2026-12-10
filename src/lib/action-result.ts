@@ -10,7 +10,7 @@ import type { z } from 'zod'
  * que o TanStack Query re-tenta.
  */
 
-export type ActionFailureCode = 'invalid' | 'not_found' | 'conflict'
+export type ActionFailureCode = 'invalid' | 'not_found' | 'conflict' | 'forbidden'
 
 export type ActionFailure = { ok: false; code: ActionFailureCode; message: string }
 

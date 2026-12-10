@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
+import type { Appearance } from '@/features/appearance/catalog'
+import PreviewBanner from '@/features/appearance/components/PreviewBanner'
+import { useAppearanceSync } from '@/features/appearance/hooks'
 import FolderList from '@/features/folders/components/FolderList'
 import { useFolders } from '@/features/folders/hooks/useFolders'
 import type { FolderWithCount } from '@/features/folders/types'
@@ -16,16 +19,22 @@ import SettingsView from '@/features/settings/components/SettingsView'
 import TagList from '@/features/tags/components/TagList'
 import { useTags } from '@/features/tags/hooks/useTags'
 import type { NoteTagLink, Tag } from '@/features/tags/types'
-import CalendarView from '@/features/tasks/components/CalendarView'
 import TasksView from '@/features/tasks/components/TasksView'
 import { useTasks } from '@/features/tasks/hooks/useTasks'
 import type { Task } from '@/features/tasks/types'
 import TrashView from '@/features/trash/components/TrashView'
 import { mutate } from '@/lib/mutate'
+import type { PlanInfo } from '@/lib/plan'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
 import { toast } from '@/lib/toast'
-import { useUiStore, type ListFilter, type View } from '@/stores/ui-store'
+import { readStoredTaskView, useUiStore, type ListFilter, type TaskView, type View } from '@/stores/ui-store'
 import NavSidebar from './NavSidebar'
+
+/** Última visão de tarefas que não é o calendário (para o item "Tarefas"). */
+function readStoredListLikeView(): TaskView | null {
+  const stored = readStoredTaskView()
+  return stored && stored !== 'calendar' ? stored : null
+}
 
 export type AppUser = { name: string; email: string; avatarUrl: string | null }
 
@@ -35,6 +44,8 @@ interface AppShellProps {
   initialTags: Tag[]
   initialNoteTagLinks: NoteTagLink[]
   initialTasks: Task[]
+  appearance: Appearance | null
+  plan: PlanInfo
   user: AppUser
 }
 
@@ -43,7 +54,6 @@ const viewTitles: Record<View, string> = {
   search: 'Buscar',
   trash: 'Lixeira',
   tasks: 'Tarefas',
-  calendar: 'Calendário',
   settings: 'Configurações',
 }
 
@@ -53,15 +63,21 @@ export default function AppShell({
   initialTags,
   initialNoteTagLinks,
   initialTasks,
+  appearance,
+  plan,
   user,
 }: AppShellProps) {
   const qc = useQueryClient()
+  const isPro = plan.tier === 'pro'
+  useAppearanceSync(appearance, isPro)
   const notesApi = useNotes(initialNotes)
   const foldersApi = useFolders(initialFolders)
   const tagsApi = useTags(initialTags, initialNoteTagLinks)
   const tasksApi = useTasks(initialTasks)
 
   const view = useUiStore((s) => s.view)
+  const taskView = useUiStore((s) => s.taskView)
+  const setTaskView = useUiStore((s) => s.setTaskView)
   const listFilter = useUiStore((s) => s.listFilter)
   const selectedNoteId = useUiStore((s) => s.selectedNoteId)
   const focusMode = useUiStore((s) => s.focusMode)
@@ -101,7 +117,10 @@ export default function AppShell({
   }, [notes, noteIdsByTagId])
 
   const favoritesCount = useMemo(() => notes.filter((n) => n.isFavorite).length, [notes])
-  const openTasks = useMemo(() => tasksApi.tasks.filter((t) => !t.isDone).length, [tasksApi.tasks])
+  const openTasks = useMemo(
+    () => tasksApi.tasks.filter((t) => t.status !== 'done').length,
+    [tasksApi.tasks]
+  )
 
   const visibleNotes = useMemo(() => {
     switch (listFilter.kind) {
@@ -223,17 +242,35 @@ export default function AppShell({
     [setListFilter, closeMobileNav]
   )
 
+  /** Abre Configurações já no cartão do Pro. */
+  const openPro = useCallback(() => {
+    setView('settings')
+    closeMobileNav()
+    requestAnimationFrame(() =>
+      document.getElementById('pro')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    )
+  }, [setView, closeMobileNav])
+
   const toggleFocusMode = useCallback(
     () => setFocusMode(!useUiStore.getState().focusMode),
     [setFocusMode]
   )
 
-  const handleCreateTask = useCallback(
-    (title: string, dueAt: Date | null) => {
-      tasksApi.createTask(title, dueAt)
+  const handleOpenTasks = useCallback(
+    (next?: TaskView) => {
+      const current = useUiStore.getState().taskView
+      // "Tarefas" volta para a última visão que não seja o calendário.
+      setTaskView(next ?? (current === 'calendar' ? (readStoredListLikeView() ?? 'list') : current))
+      setView('tasks')
     },
-    [tasksApi]
+    [setTaskView, setView]
   )
+
+  // Visão de tarefas da última visita.
+  useEffect(() => {
+    const stored = readStoredTaskView()
+    if (stored) useUiStore.setState({ taskView: stored })
+  }, [])
 
   // ── Atalhos de teclado ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -306,25 +343,17 @@ export default function AppShell({
         <TasksView
           tasks={tasksApi.tasks}
           notes={notes}
-          onCreate={handleCreateTask}
+          view={taskView}
+          onChangeView={setTaskView}
+          onCreate={tasksApi.createTask}
           onUpdate={tasksApi.updateTask}
           onDelete={tasksApi.deleteTask}
           onOpenNote={handleOpenNote}
         />
       )
       break
-    case 'calendar':
-      content = (
-        <CalendarView
-          tasks={tasksApi.tasks}
-          onCreate={handleCreateTask}
-          onUpdate={tasksApi.updateTask}
-          onDelete={tasksApi.deleteTask}
-        />
-      )
-      break
     case 'settings':
-      content = <SettingsView user={user} />
+      content = <SettingsView user={user} plan={plan} />
       break
     default:
       content = (
@@ -350,14 +379,19 @@ export default function AppShell({
 
   return (
     <>
+      <PreviewBanner onSeePro={openPro} />
       {!inFocus && (isMobile || sidebarOpen) && (
         <NavSidebar
           view={view}
+          taskView={taskView}
           listFilter={listFilter}
           user={user}
+          plan={plan}
+          onOpenPro={openPro}
           counts={{ all: notes.length, favorites: favoritesCount, openTasks }}
           onChangeView={setView}
           onChangeFilter={handleChangeFilter}
+          onOpenTasks={handleOpenTasks}
           onCreateNote={handleCreateNote}
           folders={
             <FolderList
@@ -391,7 +425,11 @@ export default function AppShell({
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
             <SidebarTrigger className="size-8" />
             <span className="truncate text-sm font-medium text-foreground">
-              {view === 'notes' ? listTitle : viewTitles[view]}
+              {view === 'notes'
+                ? listTitle
+                : view === 'tasks' && taskView === 'calendar'
+                  ? 'Calendário'
+                  : viewTitles[view]}
             </span>
           </div>
         )}

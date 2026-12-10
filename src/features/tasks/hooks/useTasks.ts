@@ -6,10 +6,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { newId } from '@/lib/id'
 import { mutate } from '@/lib/mutate'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
-import { fetchTasks, type UpdateTaskVars } from '../query'
+import { orderAtEnd } from '../model'
+import { fetchTasks, type TaskPatch, type UpdateTaskVars } from '../query'
 import type { Task } from '../types'
 
 const EMPTY: Task[] = []
+
+export type NewTaskInput = TaskPatch & { title: string }
 
 export function useTasks(initialTasks?: Task[]) {
   const qc = useQueryClient()
@@ -22,17 +25,26 @@ export function useTasks(initialTasks?: Task[]) {
   })
 
   const createTask = useCallback(
-    (title: string, dueAt: Date | null = null, noteId: string | null = null) => {
-      const trimmed = title.trim()
-      if (!trimmed) return null
+    (input: NewTaskInput) => {
+      const title = input.title.trim()
+      if (!title) return null
+      const current = qc.getQueryData<Task[]>(queryKeys.tasks.list()) ?? []
+      const status = input.status ?? 'todo'
+      const now = new Date()
       const task: Task = {
         id: newId(),
         userId: '',
-        noteId,
-        title: trimmed.slice(0, 500),
-        isDone: false,
-        dueAt,
-        createdAt: new Date(),
+        noteId: input.noteId ?? null,
+        title: title.slice(0, 500),
+        description: input.description ?? '',
+        status,
+        priority: input.priority ?? 0,
+        sortOrder: input.sortOrder ?? orderAtEnd(current.filter((t) => t.status === status)),
+        startAt: input.startAt ?? null,
+        dueAt: input.dueAt ?? null,
+        completedAt: status === 'done' ? now : null,
+        createdAt: now,
+        updatedAt: now,
         deletedAt: null,
       }
       mutate(qc, mutationKeys.tasks.create, task)

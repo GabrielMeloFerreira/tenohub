@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-query-persist-client'
 
 import Toaster from '@/components/ui/toaster'
+import { registerPreferenceMutations } from '@/features/appearance/store'
 import { registerFolderMutations } from '@/features/folders/query'
 import { registerNoteMutations } from '@/features/notes/query'
 import { saveQueue } from '@/features/notes/sync/save-queue'
@@ -21,7 +22,7 @@ import { makeQueryClient } from '@/lib/query-client'
 import { mutationKeys } from '@/lib/query-keys'
 
 /** Suba ao mudar o formato do cache ou as chaves das mutations: descarta o antigo. */
-const CACHE_VERSION = 'v2'
+const CACHE_VERSION = 'v3'
 const THIRTY_DAYS = 1000 * 60 * 60 * 24 * 30
 
 type PersistOptions = Omit<PersistQueryClientOptions, 'queryClient'>
@@ -32,6 +33,7 @@ function buildQueryClient() {
   registerFolderMutations(qc)
   registerTagMutations(qc)
   registerTaskMutations(qc)
+  registerPreferenceMutations(qc)
   return qc
 }
 

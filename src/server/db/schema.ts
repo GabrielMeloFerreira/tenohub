@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm'
 import {
   boolean,
+  check,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -103,9 +105,18 @@ export const tasks = pgTable(
     userId: uuid('user_id').notNull(),
     noteId: uuid('note_id').references(() => notes.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
-    isDone: boolean('is_done').notNull().default(false),
+    description: text('description').notNull().default(''),
+    // 'todo' | 'doing' | 'done' — as colunas do quadro.
+    status: text('status').$type<'todo' | 'doing' | 'done'>().notNull().default('todo'),
+    // 0 sem, 1 baixa, 2 média, 3 alta, 4 urgente.
+    priority: integer('priority').notNull().default(0),
+    // Ordem dentro da coluna do quadro (fracionária: mover não renumera as outras).
+    sortOrder: doublePrecision('sort_order').notNull().default(0),
+    startAt: timestamp('start_at', { withTimezone: true }),
     dueAt: timestamp('due_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   (t) => [
@@ -113,8 +124,20 @@ export const tasks = pgTable(
     index('tasks_user_due_idx')
       .on(t.userId, t.dueAt)
       .where(sql`${t.deletedAt} is null`),
+    check('tasks_status_check', sql`${t.status} in ('todo', 'doing', 'done')`),
+    check('tasks_priority_check', sql`${t.priority} between 0 and 4`),
   ]
 )
+
+/**
+ * Preferências do usuário que acompanham a conta (aparência). Um JSON validado pelo
+ * Zod em features/appearance: novas opções não exigem migration.
+ */
+export const userPreferences = pgTable('user_preferences', {
+  userId: uuid('user_id').primaryKey(),
+  appearance: jsonb('appearance').$type<Record<string, unknown>>().notNull().default({}),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
 
 /*
  * Agnóstica ao gateway de propósito. externalId + provider guardam a referência de

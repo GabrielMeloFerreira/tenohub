@@ -13,24 +13,27 @@ import {
   toDate,
   toDateInputValue,
 } from '../dates'
-import type { UpdateTaskVars } from '../query'
+import type { NewTaskInput } from '../hooks/useTasks'
 import type { Task } from '../types'
-import NewTaskForm from './NewTaskForm'
-import TaskRow from './TaskRow'
+import QuickAdd from './QuickAdd'
+import TaskListItem from './TaskListItem'
 
 interface CalendarViewProps {
   tasks: Task[]
-  onCreate: (title: string, dueAt: Date | null) => void
-  onUpdate: (vars: UpdateTaskVars) => void
-  onDelete: (id: string) => void
+  onCreate: (input: NewTaskInput) => void
+  onOpen: (id: string) => void
+  onToggleDone: (task: Task) => void
 }
 
 const MAX_PER_CELL = 3
 
 /** Calendário mensal das tarefas, pelo prazo. */
-export default function CalendarView({ tasks, onCreate, onUpdate, onDelete }: CalendarViewProps) {
+export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: CalendarViewProps) {
   const [today] = useState(() => atNoon(new Date()))
-  const [cursor, setCursor] = useState(() => ({ year: today.getFullYear(), month: today.getMonth() }))
+  const [cursor, setCursor] = useState(() => ({
+    year: today.getFullYear(),
+    month: today.getMonth(),
+  }))
   const [selected, setSelected] = useState<Date>(today)
 
   const days = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor])
@@ -45,7 +48,11 @@ export default function CalendarView({ tasks, onCreate, onUpdate, onDelete }: Ca
       map.set(key, list)
     }
     for (const list of map.values()) {
-      list.sort((a, b) => Number(a.isDone) - Number(b.isDone) || toDate(a.createdAt).getTime() - toDate(b.createdAt).getTime())
+      list.sort(
+        (a, b) =>
+          Number(a.status === 'done') - Number(b.status === 'done') ||
+          toDate(a.createdAt).getTime() - toDate(b.createdAt).getTime()
+      )
     }
     return map
   }, [tasks])
@@ -65,8 +72,9 @@ export default function CalendarView({ tasks, onCreate, onUpdate, onDelete }: Ca
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden lg:flex-row">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col p-4 md:p-6">
+    // No celular a tela rola inteira (grade + tarefas do dia); no desktop, lado a lado.
+    <div className="flex min-w-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <div className="flex min-w-0 flex-col p-4 md:p-6 lg:min-h-0 lg:flex-1">
         <header className="mb-4 flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-foreground capitalize">
             {MONTHS_LONG[cursor.month]} {cursor.year}
@@ -98,7 +106,11 @@ export default function CalendarView({ tasks, onCreate, onUpdate, onDelete }: Ca
           </div>
         </header>
 
-        <div role="grid" aria-label="Calendário" className="grid min-h-0 flex-1 grid-cols-7 grid-rows-[auto_repeat(6,minmax(0,1fr))] overflow-hidden rounded-lg border border-border">
+        <div
+          role="grid"
+          aria-label="Calendário"
+          className="grid grid-cols-7 grid-rows-[auto_repeat(6,minmax(3.5rem,1fr))] overflow-hidden rounded-lg border border-border lg:min-h-0 lg:flex-1"
+        >
           <div role="row" className="contents">
             {WEEKDAYS_SHORT.map((w) => (
               <div
@@ -127,7 +139,7 @@ export default function CalendarView({ tasks, onCreate, onUpdate, onDelete }: Ca
                 aria-label={`${day.getDate()} de ${MONTHS_LONG[day.getMonth()]}${list.length ? `, ${list.length} ${list.length === 1 ? 'tarefa' : 'tarefas'}` : ''}`}
                 onClick={() => setSelected(day)}
                 className={cn(
-                  'flex min-h-16 flex-col gap-0.5 overflow-hidden border-border p-1 text-left align-top transition-colors hover:bg-muted/60',
+                  'flex min-h-0 flex-col justify-start gap-0.5 overflow-hidden border-border p-1 text-left transition-colors hover:bg-muted/60',
                   i % 7 !== 6 && 'border-r',
                   i < 35 && 'border-b',
                   !inMonth && 'bg-muted/20 text-muted-foreground/60',
@@ -145,19 +157,31 @@ export default function CalendarView({ tasks, onCreate, onUpdate, onDelete }: Ca
                 {list.slice(0, MAX_PER_CELL).map((task) => (
                   <span
                     key={task.id}
+                    title={task.title}
                     className={cn(
                       'hidden truncate rounded px-1 text-[11px] leading-4 sm:block',
-                      task.isDone
+                      task.status === 'done'
                         ? 'text-muted-foreground line-through'
-                        : 'bg-primary/15 text-foreground'
+                        : task.status === 'doing'
+                          ? 'bg-sky-500/15 text-foreground'
+                          : 'bg-primary/15 text-foreground'
                     )}
                   >
                     {task.title}
                   </span>
                 ))}
                 {list.length > 0 && (
-                  <span className="text-[10px] text-muted-foreground sm:hidden">
-                    {list.length} •
+                  // Celular: um ponto por tarefa (até 3), sem texto.
+                  <span aria-hidden="true" className="flex gap-0.5 px-1 sm:hidden">
+                    {list.slice(0, 3).map((task) => (
+                      <span
+                        key={task.id}
+                        className={cn(
+                          'size-1.5 rounded-full',
+                          task.status === 'done' ? 'bg-muted-foreground/50' : 'bg-primary'
+                        )}
+                      />
+                    ))}
                   </span>
                 )}
                 {list.length > MAX_PER_CELL && (
@@ -173,7 +197,7 @@ export default function CalendarView({ tasks, onCreate, onUpdate, onDelete }: Ca
 
       <aside
         aria-label="Tarefas do dia"
-        className="flex max-h-[45%] shrink-0 flex-col border-t border-border lg:max-h-none lg:w-80 lg:border-t-0 lg:border-l"
+        className="flex shrink-0 flex-col border-t border-border lg:w-80 lg:border-t-0 lg:border-l"
       >
         <header className="shrink-0 p-4">
           <h3 className="text-sm font-semibold text-foreground">
@@ -186,11 +210,11 @@ export default function CalendarView({ tasks, onCreate, onUpdate, onDelete }: Ca
               ? 'Nenhuma tarefa neste dia.'
               : `${selectedTasks.length} ${selectedTasks.length === 1 ? 'tarefa' : 'tarefas'}`}
           </p>
-          <NewTaskForm onCreate={onCreate} defaultDue={selected} />
+          <QuickAdd onCreate={onCreate} defaultDue={selected} placeholder="Nova tarefa neste dia" />
         </header>
-        <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+        <ul className="px-2 pb-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {selectedTasks.map((task) => (
-            <TaskRow key={task.id} task={task} onUpdate={onUpdate} onDelete={onDelete} />
+            <TaskListItem key={task.id} task={task} onOpen={onOpen} onToggleDone={onToggleDone} compact />
           ))}
         </ul>
       </aside>

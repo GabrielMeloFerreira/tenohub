@@ -1,26 +1,24 @@
 'use client'
 
-import { useActionState, useSyncExternalStore } from 'react'
+import { useActionState, useEffect } from 'react'
 import Link from 'next/link'
-import { KeyRound, LogOut, Monitor, Moon, Sun } from 'lucide-react'
+import { KeyRound, LogOut } from 'lucide-react'
 
 import UserAvatar from '@/components/layout/UserAvatar'
 import { useIsMac } from '@/components/layout/NavSidebar'
 import { authInputClass, Notice } from '@/features/auth/components/form'
 import { useSignOut } from '@/features/auth/hooks/useSignOut'
 import { updateProfile, type AuthState } from '@/features/auth/server/actions'
-import { getTheme, setTheme, subscribeTheme, type Theme } from '@/lib/theme'
+import AppearanceSettings from '@/features/appearance/components/AppearanceSettings'
+import ProCard from '@/features/appearance/components/ProCard'
+import { endPreview } from '@/features/appearance/store'
+import type { PlanInfo } from '@/lib/plan'
 import { cn } from '@/lib/utils'
 
 interface SettingsViewProps {
   user: { name: string; email: string; avatarUrl: string | null }
+  plan: PlanInfo
 }
-
-const themes: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: 'dark', label: 'Escuro', icon: Moon },
-  { value: 'light', label: 'Claro', icon: Sun },
-  { value: 'system', label: 'Sistema', icon: Monitor },
-]
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -31,8 +29,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-export default function SettingsView({ user }: SettingsViewProps) {
-  const theme = useSyncExternalStore(subscribeTheme, getTheme, () => 'dark' as Theme)
+export default function SettingsView({ user, plan }: SettingsViewProps) {
+  // A prévia de um tema Pro vale só enquanto as configurações estão abertas.
+  useEffect(() => endPreview, [])
   const [state, formAction, pending] = useActionState<AuthState, FormData>(updateProfile, null)
   const { signOut, pending: signingOut } = useSignOut()
   const mac = useIsMac()
@@ -93,26 +92,11 @@ export default function SettingsView({ user }: SettingsViewProps) {
         </Section>
 
         <Section title="Aparência">
-          <div role="radiogroup" aria-label="Tema" className="inline-flex rounded-md border border-border p-0.5">
-            {themes.map(({ value, label, icon: Icon }) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={theme === value}
-                onClick={() => setTheme(value)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-sm transition-colors',
-                  theme === value
-                    ? 'bg-muted font-medium text-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <Icon size={14} />
-                {label}
-              </button>
-            ))}
-          </div>
+          <AppearanceSettings isPro={plan.tier === 'pro'} />
+        </Section>
+
+        <Section title="Plano">
+          <ProCard plan={plan} />
         </Section>
 
         <Section title="Segurança">

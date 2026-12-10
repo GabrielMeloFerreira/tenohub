@@ -5,9 +5,17 @@
   min-height: 12rem;
   cursor: text;
   font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 1rem; /* corpo: 16px */
+  font-size: 1rem; /* corpo: 16px (acompanha o tamanho da fonte do app) */
   line-height: 1.7;
   color: var(--color-foreground);
+}
+
+/* Fonte escolhida em Configurações › Aparência (html[data-editor-font]). */
+html[data-editor-font='serif'] .ProseMirror {
+  font-family: var(--font-fraunces), Georgia, serif;
+}
+html[data-editor-font='mono'] .ProseMirror {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
 }
 
 .ProseMirror-focused {

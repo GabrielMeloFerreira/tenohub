@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Fraunces, Geist, Geist_Mono } from 'next/font/google'
 
-import { themeScript } from '@/lib/theme'
+import { appearanceScript } from '@/features/appearance/apply'
 import './globals.css'
 
 const geistSans = Geist({
@@ -40,10 +40,11 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    // suppressHydrationWarning: o script de tema muda a classe do <html> antes do React.
+    // suppressHydrationWarning: o script de aparência muda classe e atributos do <html>
+    // antes do React.
     <html lang="pt-BR" className="dark" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: appearanceScript }} />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} antialiased overflow-hidden`}

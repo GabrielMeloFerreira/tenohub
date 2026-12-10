@@ -28,8 +28,9 @@
 - ⭐ **Favoritas e fixadas** — favoritas têm filtro próprio; fixadas ficam no topo.
 - 🔎 **Busca** (`Ctrl/⌘ K`) — instantânea, offline, ignora acentos e maiúsculas, aceita `#tag`.
 - 🗑️ **Lixeira** — restaurar, excluir de vez, esvaziar; "Desfazer" logo após excluir.
-- ✅ **Tarefas** com prazo (atrasadas, hoje, próximas, sem prazo, concluídas) e 📅 **calendário** mensal.
-- 🎯 **Modo foco**, 🌓 tema claro/escuro/sistema, 📱 layout para celular.
+- ✅ **Tarefas** em quatro visões: **Lista** (por prazo), **Quadro** kanban (arraste entre A fazer / Em andamento / Concluída), **Cronograma** (Gantt: arraste as barras para mudar as datas) e **Calendário**. Status, prioridade, início, prazo, descrição e nota vinculada; adição rápida em linguagem natural (`Pagar boleto sexta !alta`) e resumo do dia/semana.
+- 🎨 **Aparência** no estilo do Discord: temas Papel, Escuro, Grafite, Onyx e Sistema, 5 cores de destaque, tamanho do texto e fonte das notas — salvos na conta e aplicados sem piscar. No **Pro**: 6 temas de cor com gradiente e cor de destaque personalizada (quem é grátis experimenta em prévia).
+- 🎯 **Modo foco**, 📱 layout para celular.
 - 🔐 **Login** com e-mail/senha ou Google, confirmação de e-mail e "esqueci minha senha" (Supabase Auth).
 
 ### 🛣️ Próximos passos
@@ -37,7 +38,7 @@
 - [ ] Compartilhar nota por link
 - [ ] Lembretes e notificações
 - [ ] Exportar notas (Markdown/PDF)
-- [ ] Planos e pagamento (a tabela `subscriptions` já existe)
+- [ ] Pagamento do Pro (o app já lê o plano da tabela `subscriptions`; falta o gateway)
 - [ ] Sync incremental (`?since=`) e busca no servidor quando o volume crescer
 
 ---
@@ -88,6 +89,15 @@ Acesse [http://localhost:3000](http://localhost:3000).
 - **Authentication › URL Configuration**: em *Site URL* coloque a URL do site e, em *Redirect URLs*, adicione `https://SEU-SITE/auth/callback` (e `http://localhost:3000/auth/callback` para desenvolvimento). Os links de e-mail e o login com Google só voltam para endereços dessa lista.
 - **Authentication › Providers › Google** (opcional) para o botão "Continuar com Google".
 - Com *Confirm email* ligado, o cadastro pede para confirmar o e-mail antes do primeiro login.
+
+### Plano Pro (enquanto não há pagamento)
+
+O app considera Pro quem tem uma linha em `subscriptions` com `plan = 'pro'` e `status` `active` ou `trialing` dentro do período. Para testar:
+
+```sql
+insert into subscriptions (user_id, plan, status, current_period_end)
+values ('<id do usuário>', 'pro', 'trialing', now() + interval '14 days');
+```
 
 ### Scripts
 

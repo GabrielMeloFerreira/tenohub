@@ -51,4 +51,7 @@ export const mutationKeys = {
     update: ['tasks', 'update'] as const,
     delete: ['tasks', 'delete'] as const,
   },
+  preferences: {
+    appearance: ['preferences', 'appearance'] as const,
+  },
 }

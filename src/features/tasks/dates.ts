@@ -44,6 +44,15 @@ export function fromDateInputValue(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+export function addDays(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12)
+}
+
+/** Domingo da semana da data, ao meio-dia. */
+export function startOfWeek(date: Date): Date {
+  return addDays(date, -date.getDay())
+}
+
 export function atNoon(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12)
 }
@@ -77,10 +86,10 @@ export function formatDue(value: Date | string, now = new Date()): string {
 export type TaskGroupKey = 'overdue' | 'today' | 'upcoming' | 'someday' | 'done'
 
 export function taskGroup(
-  task: { isDone: boolean; dueAt: Date | string | null },
+  task: { status: string; dueAt: Date | string | null },
   now = new Date()
 ): TaskGroupKey {
-  if (task.isDone) return 'done'
+  if (task.status === 'done') return 'done'
   if (!task.dueAt) return 'someday'
   const diff = dayDiff(now, task.dueAt)
   if (diff < 0) return 'overdue'

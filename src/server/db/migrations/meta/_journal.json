@@ -22,6 +22,27 @@
       "when": 1796906658944,
       "tag": "0002_content_version_and_tag_ci",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796909263100,
+      "tag": "0003_task_board_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796909269535,
+      "tag": "0004_drop_task_is_done",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796909845094,
+      "tag": "0005_user_preferences",
+      "breakpoints": true
     }
   ]
 }

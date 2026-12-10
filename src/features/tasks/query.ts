@@ -5,10 +5,20 @@ import { apiGet } from '@/lib/api'
 import { hasPendingWrites, markWritten, mergeById } from '@/lib/pending-writes'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
 import * as taskActions from './server/actions'
-import type { Task } from './types'
+import type { Task, TaskStatus } from './types'
 
 export type CreateTaskVars = Task
-export type UpdateTaskVars = { id: string; title?: string; isDone?: boolean; dueAt?: Date | null }
+export type TaskPatch = {
+  title?: string
+  description?: string
+  status?: TaskStatus
+  priority?: number
+  sortOrder?: number
+  startAt?: Date | null
+  dueAt?: Date | null
+  noteId?: string | null
+}
+export type UpdateTaskVars = { id: string } & TaskPatch
 export type TaskIdVars = { id: string }
 
 const listKey = queryKeys.tasks.list()
@@ -23,6 +33,15 @@ export async function fetchTasks(qc: QueryClient, signal?: AbortSignal) {
 
 const touched = (id: string) => markWritten('tasks', id)
 
+/** Aplica um patch como o servidor faria (inclusive completedAt ao concluir/reabrir). */
+export function applyTaskPatch(task: Task, patch: TaskPatch): Task {
+  const next: Task = { ...task, ...patch, updatedAt: new Date() }
+  if (patch.status && patch.status !== task.status) {
+    next.completedAt = patch.status === 'done' ? new Date() : null
+  }
+  return next
+}
+
 export function registerTaskMutations(qc: QueryClient) {
   qc.setMutationDefaults(mutationKeys.tasks.create, {
     mutationFn: async (task: CreateTaskVars) =>
@@ -30,6 +49,11 @@ export function registerTaskMutations(qc: QueryClient) {
         await taskActions.createTask({
           id: task.id,
           title: task.title,
+          description: task.description,
+          status: task.status,
+          priority: task.priority,
+          sortOrder: task.sortOrder,
+          startAt: task.startAt,
           dueAt: task.dueAt,
           noteId: task.noteId,
         })
@@ -51,7 +75,7 @@ export function registerTaskMutations(qc: QueryClient) {
       await qc.cancelQueries({ queryKey: listKey })
       const before = getList(qc).find((t) => t.id === id)
       qc.setQueryData<Task[]>(listKey, (prev = []) =>
-        prev.map((t) => (t.id === id ? { ...t, ...patch } : t))
+        prev.map((t) => (t.id === id ? applyTaskPatch(t, patch) : t))
       )
       return { before }
     },

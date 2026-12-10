@@ -9,5 +9,5 @@ export const ALICE = '0a11ce00-0000-4000-8000-000000000001'
 export const BOB = '0b0b0000-0000-4000-8000-000000000002'
 
 export async function resetDb() {
-  await db.execute(sql`truncate note_tags, tags, tasks, notes, folders, subscriptions cascade`)
+  await db.execute(sql`truncate note_tags, tags, tasks, notes, folders, subscriptions, user_preferences cascade`)
 }

@@ -292,33 +292,63 @@ describe.skipIf(!hasTestDb)('Server Actions (integração)', () => {
   })
 
   describe('tarefas', () => {
-    it('cria, conclui, muda prazo e exclui', async () => {
+    it('cria, muda status, prazo e exclui', async () => {
       signInAs(ALICE)
       const id = newId()
       const due = new Date(2026, 11, 25, 12)
-      await createTask({ id, title: '  Comprar presentes ', dueAt: due })
-      expect(await listTasks(ALICE)).toMatchObject([{ id, title: 'Comprar presentes', isDone: false }])
+      await createTask({ id, title: '  Comprar presentes ', dueAt: due, priority: 3 })
+      expect(await listTasks(ALICE)).toMatchObject([
+        { id, title: 'Comprar presentes', status: 'todo', priority: 3, completedAt: null },
+      ])
 
-      await updateTask({ id, isDone: true, dueAt: null })
-      expect((await listTasks(ALICE))[0]).toMatchObject({ isDone: true, dueAt: null })
+      await updateTask({ id, status: 'doing' })
+      expect((await listTasks(ALICE))[0]).toMatchObject({ status: 'doing', completedAt: null })
+
+      await updateTask({ id, status: 'done', dueAt: null })
+      const done = (await listTasks(ALICE))[0]
+      expect(done).toMatchObject({ status: 'done', dueAt: null })
+      expect(done.completedAt).toBeInstanceOf(Date)
+
+      await updateTask({ id, status: 'todo' })
+      expect((await listTasks(ALICE))[0].completedAt).toBeNull()
 
       await deleteTask({ id })
       expect(await listTasks(ALICE)).toEqual([])
     })
 
-    it('pendentes antes, por prazo, sem prazo no fim', async () => {
+    it('quadro: ordem pela posição gravada', async () => {
       signInAs(ALICE)
-      const mk = async (title: string, dueAt: Date | null, isDone = false) => {
-        const id = newId()
-        await createTask({ id, title, dueAt })
-        if (isDone) await updateTask({ id, isDone })
-      }
-      await mk('sem prazo', null)
-      await mk('feita', new Date(2026, 0, 1))
-      await mk('depois', new Date(2026, 5, 1))
-      await mk('antes', new Date(2026, 1, 1))
-      await updateTask({ id: (await listTasks(ALICE)).find((t) => t.title === 'feita')!.id, isDone: true })
-      expect((await listTasks(ALICE)).map((t) => t.title)).toEqual(['antes', 'depois', 'sem prazo', 'feita'])
+      const ids = [newId(), newId(), newId()]
+      await createTask({ id: ids[0], title: 'A', sortOrder: 1 })
+      await createTask({ id: ids[1], title: 'B', sortOrder: 2 })
+      await createTask({ id: ids[2], title: 'C', sortOrder: 3 })
+      // Arrasta C para entre A e B, já em andamento.
+      await updateTask({ id: ids[2], status: 'doing', sortOrder: 1.5 })
+      expect((await listTasks(ALICE)).map((t) => `${t.title}:${t.status}`)).toEqual([
+        'A:todo',
+        'C:doing',
+        'B:todo',
+      ])
+    })
+
+    it('início depois do prazo é recusado, inclusive contra a data já salva', async () => {
+      signInAs(ALICE)
+      const id = newId()
+      expect(
+        await createTask({ id, title: 'x', startAt: new Date(2026, 0, 10), dueAt: new Date(2026, 0, 5) })
+      ).toMatchObject({ code: 'invalid' })
+
+      await createTask({ id, title: 'x', dueAt: new Date(2026, 0, 5) })
+      expect(await updateTask({ id, startAt: new Date(2026, 0, 10) })).toMatchObject({ code: 'invalid' })
+      expect(await updateTask({ id, startAt: new Date(2026, 0, 2) })).toEqual({ ok: true })
+    })
+
+    it('prioridade e status fora da faixa são recusados', async () => {
+      signInAs(ALICE)
+      expect(await createTask({ id: newId(), title: 'x', priority: 9 })).toMatchObject({ code: 'invalid' })
+      expect(
+        await createTask({ id: newId(), title: 'x', status: 'arquivada' as 'todo' })
+      ).toMatchObject({ code: 'invalid' })
     })
 
     it('não vincula a nota alheia nem mexe em tarefa alheia', async () => {
@@ -328,10 +358,16 @@ describe.skipIf(!hasTestDb)('Server Actions (integração)', () => {
 
       signInAs(BOB)
       expect(await createTask({ id: newId(), title: 'x', noteId })).toMatchObject({ code: 'not_found' })
-      expect(await updateTask({ id: taskId, isDone: true })).toMatchObject({ code: 'not_found' })
+      expect(await updateTask({ id: taskId, status: 'done' })).toMatchObject({ code: 'not_found' })
       await deleteTask({ id: taskId })
 
-      expect(await listTasks(ALICE)).toMatchObject([{ id: taskId, isDone: false }])
+      signInAs(ALICE)
+      expect(await listTasks(ALICE)).toMatchObject([{ id: taskId, status: 'todo' }])
+      const otherNote = newId()
+      signInAs(BOB)
+      await createNote({ id: otherNote, content: doc('do Bob', '') })
+      signInAs(ALICE)
+      expect(await updateTask({ id: taskId, noteId: otherNote })).toMatchObject({ code: 'not_found' })
     })
   })
 
