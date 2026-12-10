@@ -67,7 +67,8 @@ export function TaskCheckbox({
   size = 'md',
 }: {
   task: Pick<Task, 'status' | 'title'>
-  onToggle: () => void
+  /** Recebe o ponto da tela onde está o botão (origem do confete). */
+  onToggle: (origin: { x: number; y: number }) => void
   size?: 'sm' | 'md'
 }) {
   const done = task.status === 'done'
@@ -79,7 +80,8 @@ export function TaskCheckbox({
       aria-label={done ? `Reabrir "${task.title}"` : `Concluir "${task.title}"`}
       onClick={(e) => {
         e.stopPropagation()
-        onToggle()
+        const r = e.currentTarget.getBoundingClientRect()
+        onToggle({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
       }}
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-full border transition-colors',
@@ -91,5 +93,97 @@ export function TaskCheckbox({
     >
       {done && <Check size={size === 'sm' ? 10 : 12} strokeWidth={3} />}
     </button>
+  )
+}
+
+/** Cores das colunas do quadro (mesma paleta das pastas). */
+const COLUMN_COLORS: Record<string, { dot: string; soft: string; text: string }> = {
+  gray: { dot: 'bg-zinc-400', soft: 'bg-zinc-500/12', text: 'text-zinc-600 dark:text-zinc-300' },
+  red: { dot: 'bg-red-500', soft: 'bg-red-500/12', text: 'text-red-600 dark:text-red-400' },
+  orange: { dot: 'bg-orange-500', soft: 'bg-orange-500/12', text: 'text-orange-600 dark:text-orange-400' },
+  amber: { dot: 'bg-amber-500', soft: 'bg-amber-500/14', text: 'text-amber-700 dark:text-amber-400' },
+  green: { dot: 'bg-emerald-500', soft: 'bg-emerald-500/12', text: 'text-emerald-700 dark:text-emerald-400' },
+  blue: { dot: 'bg-sky-500', soft: 'bg-sky-500/12', text: 'text-sky-700 dark:text-sky-400' },
+  violet: { dot: 'bg-violet-500', soft: 'bg-violet-500/12', text: 'text-violet-700 dark:text-violet-400' },
+  pink: { dot: 'bg-pink-500', soft: 'bg-pink-500/12', text: 'text-pink-700 dark:text-pink-400' },
+}
+
+export function columnColor(color: string) {
+  return COLUMN_COLORS[color] ?? COLUMN_COLORS.gray
+}
+
+/** Pílula com o nome da coluna (status), como no ClickUp. */
+export function ColumnPill({ name, color, className }: { name: string; color: string; className?: string }) {
+  const c = columnColor(color)
+  return (
+    <span
+      className={cn(
+        'inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold tracking-wide uppercase',
+        c.soft,
+        c.text,
+        className
+      )}
+    >
+      <span className={cn('size-1.5 shrink-0 rounded-full', c.dot)} />
+      <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
+/** Progresso do checklist ("2/5" + barra), como nos cartões do Planner. */
+export function ChecklistProgress({
+  checklist,
+  bar = false,
+}: {
+  checklist: { done: boolean }[]
+  bar?: boolean
+}) {
+  if (checklist.length === 0) return null
+  const done = checklist.filter((i) => i.done).length
+  const complete = done === checklist.length
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 text-[11px]', complete ? 'text-emerald-500' : 'text-muted-foreground')}>
+      <ListChecksIcon />
+      <span className="tabular-nums">
+        {done}/{checklist.length}
+      </span>
+      {bar && (
+        <span className="h-1 w-12 overflow-hidden rounded-full bg-muted">
+          <span
+            className={cn('block h-full rounded-full', complete ? 'bg-emerald-500' : 'bg-primary')}
+            style={{ width: `${(done / checklist.length) * 100}%` }}
+          />
+        </span>
+      )}
+    </span>
+  )
+}
+
+function ListChecksIcon() {
+  return (
+    <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m3 7 2 2 4-4" />
+      <path d="m3 17 2 2 4-4" />
+      <path d="M13 6h8" />
+      <path d="M13 12h8" />
+      <path d="M13 18h8" />
+    </svg>
+  )
+}
+
+/** Tempo focado na tarefa (Pomodoro). */
+export function FocusTime({ minutes }: { minutes: number }) {
+  if (minutes <= 0) return null
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums" title="Tempo focado">
+      <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <circle cx="12" cy="13" r="8" />
+        <path d="M12 9v4l2 2" />
+        <path d="M9 2h6" />
+      </svg>
+      {h > 0 ? `${h}h${m ? ` ${m}min` : ''}` : `${m}min`}
+    </span>
   )
 }

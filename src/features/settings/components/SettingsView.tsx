@@ -12,6 +12,7 @@ import { updateProfile, type AuthState } from '@/features/auth/server/actions'
 import AppearanceSettings from '@/features/appearance/components/AppearanceSettings'
 import ProCard from '@/features/appearance/components/ProCard'
 import { endPreview } from '@/features/appearance/store'
+import InstallCard from '@/features/pwa/InstallCard'
 import type { PlanInfo } from '@/lib/plan'
 import { cn } from '@/lib/utils'
 
@@ -38,7 +39,7 @@ export default function SettingsView({ user, plan }: SettingsViewProps) {
   const mod = mac ? '⌘' : 'Ctrl'
 
   const shortcuts = [
-    [`${mod} K`, 'Buscar'],
+    [`${mod} K`, 'Paleta de comandos: buscar, criar e navegar'],
     [`${mod} Alt N`, 'Nova nota'],
     [`${mod} B`, 'Mostrar/esconder a barra lateral'],
     ['Esc', 'Sair do modo foco'],
@@ -93,6 +94,10 @@ export default function SettingsView({ user, plan }: SettingsViewProps) {
 
         <Section title="Aparência">
           <AppearanceSettings isPro={plan.tier === 'pro'} />
+        </Section>
+
+        <Section title="Aplicativo">
+          <InstallCard />
         </Section>
 
         <Section title="Plano">

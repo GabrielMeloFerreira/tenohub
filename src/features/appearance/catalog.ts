@@ -58,6 +58,8 @@ export const appearanceSchema = z.object({
     .default('#C2632B'),
   fontScale: z.number().min(FONT_SCALE.min).max(FONT_SCALE.max).default(1),
   editorFont: z.enum(['sans', 'serif', 'mono']).default('sans'),
+  /** Comemoração (confete) ao concluir uma tarefa. */
+  celebrate: z.boolean().default(true),
 })
 
 export type Appearance = z.output<typeof appearanceSchema>

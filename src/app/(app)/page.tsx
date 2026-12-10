@@ -3,18 +3,28 @@ import { getAppearance } from '@/features/appearance/server/queries'
 import { listFolders } from '@/features/folders/server/queries'
 import { listNotes } from '@/features/notes/server/queries'
 import { listNoteTagLinks, listTags } from '@/features/tags/server/queries'
-import { listTasks } from '@/features/tasks/server/queries'
+import {
+  ensureDefaultColumns,
+  listAutomations,
+  listTaskColumns,
+  listTasks,
+} from '@/features/tasks/server/queries'
+import { newId } from '@/lib/id'
 import { requireUser } from '@/server/auth'
 import { getPlan } from '@/server/plan'
 
 export default async function Home() {
   const user = await requireUser()
+  // Primeira visita: cria as colunas padrão do quadro antes de ler as tarefas.
+  await ensureDefaultColumns(user.id, newId)
   const [
     initialNotes,
     initialFolders,
     initialTags,
     initialNoteTagLinks,
     initialTasks,
+    initialColumns,
+    initialAutomations,
     appearance,
     plan,
   ] = await Promise.all([
@@ -23,6 +33,8 @@ export default async function Home() {
     listTags(user.id),
     listNoteTagLinks(user.id),
     listTasks(user.id),
+    listTaskColumns(user.id),
+    listAutomations(user.id),
     getAppearance(user.id),
     getPlan(user.id),
   ])
@@ -42,6 +54,8 @@ export default async function Home() {
       initialTags={initialTags}
       initialNoteTagLinks={initialNoteTagLinks}
       initialTasks={initialTasks}
+      initialColumns={initialColumns}
+      initialAutomations={initialAutomations}
       appearance={appearance}
       plan={plan}
       user={{ name, email: user.email ?? '', avatarUrl: avatarUrl ?? null }}

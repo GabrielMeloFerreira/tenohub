@@ -11,7 +11,7 @@ interface TaskListItemProps {
   task: Task
   noteTitle?: string | null
   onOpen: (id: string) => void
-  onToggleDone: (task: Task) => void
+  onToggleDone: (task: Task, origin?: { x: number; y: number }) => void
   compact?: boolean
 }
 
@@ -38,7 +38,7 @@ function TaskListItem({ task, noteTitle, onOpen, onToggleDone, compact = false }
         )}
       >
         <span className="pt-0.5">
-          <TaskCheckbox task={task} onToggle={() => onToggleDone(task)} />
+          <TaskCheckbox task={task} onToggle={(origin) => onToggleDone(task, origin)} />
         </span>
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">

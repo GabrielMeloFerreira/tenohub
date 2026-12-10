@@ -1,29 +1,32 @@
 'use client'
 
 import { useState } from 'react'
-import { ExternalLink, Flag, Trash2, X } from 'lucide-react'
+import { ExternalLink, Flag, GripVertical, Plus, Timer, Trash2, X } from 'lucide-react'
 
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { startFocus } from '@/features/focus/store'
 import type { Note } from '@/features/notes/types'
 import { formatShortDate } from '@/features/notes/utils'
+import { newId } from '@/lib/id'
 import { cn } from '@/lib/utils'
 import { fromDateInputValue, toDate, toDateInputValue } from '../dates'
-import { PRIORITY_META, STATUS_META, STATUS_ORDER } from '../model'
+import { PRIORITY_META } from '../model'
 import type { TaskPatch } from '../query'
-import type { Task } from '../types'
-import { StatusDot } from './TaskBits'
+import type { ChecklistItem, Task, TaskColumn } from '../types'
+import { ChecklistProgress, columnColor, FocusTime } from './TaskBits'
 
 interface TaskDetailProps {
   task: Task | null
+  columns: TaskColumn[]
   notes: Note[]
   onClose: () => void
-  onUpdate: (id: string, patch: TaskPatch) => void
+  onUpdate: (id: string, patch: TaskPatch, origin?: { x: number; y: number }) => void
   onDelete: (id: string) => void
   onOpenNote: (noteId: string) => void
 }
 
-/** Painel lateral com todos os campos da tarefa. Salva cada campo ao sair dele. */
-export default function TaskDetail({ task, notes, onClose, onUpdate, onDelete, onOpenNote }: TaskDetailProps) {
+/** Painel lateral com todos os campos da tarefa. Cada campo salva ao sair dele. */
+export default function TaskDetail({ task, columns, notes, onClose, onUpdate, onDelete, onOpenNote }: TaskDetailProps) {
   return (
     <Sheet open={task !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" showCloseButton={false} className="w-full gap-0 p-0 sm:max-w-md">
@@ -31,9 +34,10 @@ export default function TaskDetail({ task, notes, onClose, onUpdate, onDelete, o
           <TaskForm
             key={task.id}
             task={task}
+            columns={columns}
             notes={notes}
             onClose={onClose}
-            onUpdate={(patch) => onUpdate(task.id, patch)}
+            onUpdate={(patch, origin) => onUpdate(task.id, patch, origin)}
             onDelete={() => {
               onDelete(task.id)
               onClose()
@@ -48,10 +52,11 @@ export default function TaskDetail({ task, notes, onClose, onUpdate, onDelete, o
 
 const fieldLabel = 'text-xs font-medium text-muted-foreground'
 const inputClass =
-  'w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring [color-scheme:light] dark:[color-scheme:dark]'
+  'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:border-ring [color-scheme:light] dark:[color-scheme:dark]'
 
 function TaskForm({
   task,
+  columns,
   notes,
   onClose,
   onUpdate,
@@ -59,9 +64,10 @@ function TaskForm({
   onOpenNote,
 }: {
   task: Task
+  columns: TaskColumn[]
   notes: Note[]
   onClose: () => void
-  onUpdate: (patch: TaskPatch) => void
+  onUpdate: (patch: TaskPatch, origin?: { x: number; y: number }) => void
   onDelete: () => void
   onOpenNote: (noteId: string) => void
 }) {
@@ -92,13 +98,19 @@ function TaskForm({
   }
 
   const linkedNote = task.noteId ? notes.find((n) => n.id === task.noteId) : undefined
+  const currentColumnId =
+    task.columnId && columns.some((c) => c.id === task.columnId)
+      ? task.columnId
+      : columns.find((c) => c.category === task.status)?.id
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-start gap-2 border-b border-border p-4">
+      <header className="flex items-start gap-2 border-b border-border px-5 pt-5 pb-4">
         <div className="min-w-0 flex-1">
           <SheetTitle className="sr-only">Detalhes da tarefa</SheetTitle>
-          <SheetDescription className="sr-only">Edite título, status, prioridade, datas e descrição.</SheetDescription>
+          <SheetDescription className="sr-only">
+            Edite título, coluna, prioridade, datas, checklist e descrição.
+          </SheetDescription>
           <textarea
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -112,45 +124,52 @@ function TaskForm({
             rows={2}
             maxLength={500}
             aria-label="Título da tarefa"
-            className="w-full resize-none bg-transparent text-lg font-semibold text-foreground outline-none"
+            className="w-full resize-none bg-transparent text-lg leading-snug font-semibold text-foreground outline-none"
           />
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Fechar"
-          className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <X size={16} />
         </button>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
-        <div className="flex flex-col gap-1.5">
-          <span className={fieldLabel}>Status</span>
-          <div role="radiogroup" aria-label="Status" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
-            {STATUS_ORDER.map((status) => (
-              <button
-                key={status}
-                type="button"
-                role="radio"
-                aria-checked={task.status === status}
-                onClick={() => onUpdate({ status })}
-                className={cn(
-                  'inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors',
-                  task.status === status ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <StatusDot status={status} />
-                {STATUS_META[status].label}
-              </button>
-            ))}
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
+        <div className="flex flex-col gap-2">
+          <span className={fieldLabel}>Coluna</span>
+          <div role="radiogroup" aria-label="Coluna" className="flex flex-wrap gap-1.5">
+            {columns.map((c) => {
+              const selected = c.id === currentColumnId
+              const color = columnColor(c.color)
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect()
+                    onUpdate({ columnId: c.id }, { x: r.left + r.width / 2, y: r.top })
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                    selected ? cn('border-transparent', color.soft, color.text) : 'border-border text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <span className={cn('size-2 rounded-full', color.dot)} />
+                  {c.name}
+                </button>
+              )
+            })}
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <span className={fieldLabel}>Prioridade</span>
-          <div role="radiogroup" aria-label="Prioridade" className="flex flex-wrap gap-1">
+          <div role="radiogroup" aria-label="Prioridade" className="flex flex-wrap gap-1.5">
             {PRIORITY_META.map((p) => (
               <button
                 key={p.value}
@@ -159,8 +178,10 @@ function TaskForm({
                 aria-checked={task.priority === p.value}
                 onClick={() => onUpdate({ priority: p.value })}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
-                  task.priority === p.value ? 'border-ring bg-muted text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
+                  'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors',
+                  task.priority === p.value
+                    ? 'border-ring bg-muted text-foreground'
+                    : 'border-border text-muted-foreground hover:text-foreground'
                 )}
               >
                 <Flag size={12} className={cn(p.value > 0 && 'fill-current', p.text)} />
@@ -171,7 +192,7 @@ function TaskForm({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-2">
             <span className={fieldLabel}>Início</span>
             <input
               type="date"
@@ -180,7 +201,7 @@ function TaskForm({
               className={inputClass}
             />
           </label>
-          <label className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-2">
             <span className={fieldLabel}>Prazo</span>
             <input
               type="date"
@@ -196,7 +217,32 @@ function TaskForm({
           )}
         </div>
 
-        <div className="flex flex-col gap-1.5">
+        <ChecklistEditor checklist={task.checklist} onChange={(checklist) => onUpdate({ checklist })} />
+
+        <div className="flex flex-col gap-2">
+          <span className={cn(fieldLabel, 'flex items-center justify-between')}>
+            Foco
+            <FocusTime minutes={task.focusMinutes} />
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {[25, 50].map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                onClick={() => {
+                  startFocus({ id: task.id, title: task.title }, minutes)
+                  onClose()
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-emerald-500/50 hover:bg-emerald-500/10"
+              >
+                <Timer size={13} className="text-emerald-500" />
+                Focar {minutes} min
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
           <span className={fieldLabel}>Nota vinculada</span>
           <div className="flex gap-2">
             <select
@@ -216,7 +262,7 @@ function TaskForm({
               <button
                 type="button"
                 onClick={() => onOpenNote(linkedNote.id)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2.5 text-xs text-foreground hover:bg-muted"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 text-xs text-foreground hover:bg-muted"
               >
                 <ExternalLink size={12} />
                 Abrir
@@ -225,20 +271,20 @@ function TaskForm({
           </div>
         </div>
 
-        <label className="flex flex-1 flex-col gap-1.5">
+        <label className="flex flex-col gap-2">
           <span className={fieldLabel}>Descrição</span>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             onBlur={saveDescription}
-            placeholder="Detalhes, links, checklist…"
+            placeholder="Detalhes, links, contexto…"
             maxLength={10_000}
-            className={cn(inputClass, 'min-h-32 flex-1 resize-none leading-relaxed')}
+            className={cn(inputClass, 'min-h-28 resize-y leading-relaxed')}
           />
         </label>
       </div>
 
-      <footer className="flex items-center justify-between gap-2 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+      <footer className="flex items-center justify-between gap-2 border-t border-border px-5 py-3.5 text-xs text-muted-foreground">
         <span>
           Criada em {formatShortDate(task.createdAt)}
           {task.completedAt && ` · concluída em ${formatShortDate(task.completedAt)}`}
@@ -248,12 +294,94 @@ function TaskForm({
           onClick={() => {
             if (confirm(`Excluir a tarefa "${task.title}"?`)) onDelete()
           }}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-destructive hover:bg-destructive/10"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-destructive hover:bg-destructive/10"
         >
           <Trash2 size={13} />
           Excluir
         </button>
       </footer>
+    </div>
+  )
+}
+
+/** Checklist da tarefa (subtarefas simples), com progresso. */
+function ChecklistEditor({
+  checklist,
+  onChange,
+}: {
+  checklist: ChecklistItem[]
+  onChange: (checklist: ChecklistItem[]) => void
+}) {
+  const [draft, setDraft] = useState('')
+
+  function add() {
+    const text = draft.trim()
+    if (!text) return
+    onChange([...checklist, { id: newId(), text: text.slice(0, 500), done: false }])
+    setDraft('')
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <span className={cn(fieldLabel, 'flex items-center justify-between')}>
+        Checklist
+        <ChecklistProgress checklist={checklist} bar />
+      </span>
+      {checklist.length > 0 && (
+        <ul className="flex flex-col gap-0.5">
+          {checklist.map((item) => (
+            <li key={item.id} className="group flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-muted/50">
+              <GripVertical size={12} className="shrink-0 text-muted-foreground/40" aria-hidden="true" />
+              <input
+                type="checkbox"
+                checked={item.done}
+                onChange={() => onChange(checklist.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)))}
+                aria-label={item.text}
+                className="size-4 shrink-0 accent-emerald-500"
+              />
+              <input
+                defaultValue={item.text}
+                onBlur={(e) => {
+                  const text = e.target.value.trim()
+                  if (text && text !== item.text) {
+                    onChange(checklist.map((i) => (i.id === item.id ? { ...i, text } : i)))
+                  }
+                }}
+                aria-label="Texto do item"
+                className={cn(
+                  'min-w-0 flex-1 bg-transparent text-sm outline-none',
+                  item.done ? 'text-muted-foreground line-through' : 'text-foreground'
+                )}
+              />
+              <button
+                type="button"
+                onClick={() => onChange(checklist.filter((i) => i.id !== item.id))}
+                aria-label={`Remover "${item.text}"`}
+                className="rounded p-0.5 text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-destructive"
+              >
+                <X size={13} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-1.5 focus-within:border-ring">
+        <Plus size={14} className="shrink-0 text-muted-foreground" />
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add()
+            }
+          }}
+          onBlur={add}
+          placeholder="Adicionar item e Enter"
+          aria-label="Novo item do checklist"
+          className="min-w-0 flex-1 bg-transparent py-0.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+        />
+      </div>
     </div>
   )
 }

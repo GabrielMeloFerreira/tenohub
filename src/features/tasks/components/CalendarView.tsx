@@ -22,7 +22,7 @@ interface CalendarViewProps {
   tasks: Task[]
   onCreate: (input: NewTaskInput) => void
   onOpen: (id: string) => void
-  onToggleDone: (task: Task) => void
+  onToggleDone: (task: Task, origin?: { x: number; y: number }) => void
 }
 
 const MAX_PER_CELL = 3
@@ -74,11 +74,16 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
   return (
     // No celular a tela rola inteira (grade + tarefas do dia); no desktop, lado a lado.
     <div className="flex min-w-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-      <div className="flex min-w-0 flex-col p-4 md:p-6 lg:min-h-0 lg:flex-1">
-        <header className="mb-4 flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-foreground capitalize">
-            {MONTHS_LONG[cursor.month]} {cursor.year}
-          </h2>
+      <div className="flex min-w-0 flex-col px-4 pt-6 pb-4 md:px-8 lg:min-h-0 lg:flex-1">
+        <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-3xl leading-tight font-normal tracking-tight text-foreground">
+              Seu <em className="text-primary">calendário</em>
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground capitalize">
+              {MONTHS_LONG[cursor.month]} de {cursor.year} · prazos das tarefas
+            </p>
+          </div>
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -199,7 +204,7 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
         aria-label="Tarefas do dia"
         className="flex shrink-0 flex-col border-t border-border lg:w-80 lg:border-t-0 lg:border-l"
       >
-        <header className="shrink-0 p-4">
+        <header className="shrink-0 px-5 pt-6 pb-4">
           <h3 className="text-sm font-semibold text-foreground">
             {isSameDay(selected, today)
               ? 'Hoje'
@@ -212,7 +217,7 @@ export default function CalendarView({ tasks, onCreate, onOpen, onToggleDone }: 
           </p>
           <QuickAdd onCreate={onCreate} defaultDue={selected} placeholder="Nova tarefa neste dia" />
         </header>
-        <ul className="px-2 pb-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <ul className="px-3 pb-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {selectedTasks.map((task) => (
             <TaskListItem key={task.id} task={task} onOpen={onOpen} onToggleDone={onToggleDone} compact />
           ))}

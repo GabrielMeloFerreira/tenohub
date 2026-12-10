@@ -159,6 +159,18 @@ export default function AppearanceSettings({ isPro }: { isPro: boolean }) {
           </div>
         </div>
       </div>
+      <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-border px-4 py-3">
+        <span>
+          <span className="block text-sm text-foreground">Comemorar ao concluir tarefas</span>
+          <span className="block text-xs text-muted-foreground">Um confete rápido quando uma tarefa vai para “concluída”.</span>
+        </span>
+        <input
+          type="checkbox"
+          checked={saved.celebrate}
+          onChange={(e) => update({ celebrate: e.target.checked })}
+          className="size-4 shrink-0 accent-primary"
+        />
+      </label>
     </div>
   )
 }

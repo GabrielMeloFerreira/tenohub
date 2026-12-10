@@ -43,6 +43,13 @@
       "when": 1796909845094,
       "tag": "0005_user_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796912152014,
+      "tag": "0006_task_columns_automations_focus",
+      "breakpoints": true
     }
   ]
 }

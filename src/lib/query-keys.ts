@@ -16,6 +16,11 @@ export const queryKeys = {
   tasks: {
     all: ['tasks'] as const,
     list: () => ['tasks', 'list'] as const,
+    columns: () => ['tasks', 'columns'] as const,
+    automations: () => ['tasks', 'automations'] as const,
+  },
+  focus: {
+    recent: () => ['focus', 'recent'] as const,
   },
 }
 
@@ -50,6 +55,13 @@ export const mutationKeys = {
     create: ['tasks', 'create'] as const,
     update: ['tasks', 'update'] as const,
     delete: ['tasks', 'delete'] as const,
+    createColumn: ['tasks', 'createColumn'] as const,
+    updateColumn: ['tasks', 'updateColumn'] as const,
+    deleteColumn: ['tasks', 'deleteColumn'] as const,
+    createAutomation: ['tasks', 'createAutomation'] as const,
+    updateAutomation: ['tasks', 'updateAutomation'] as const,
+    deleteAutomation: ['tasks', 'deleteAutomation'] as const,
+    logFocus: ['tasks', 'logFocus'] as const,
   },
   preferences: {
     appearance: ['preferences', 'appearance'] as const,

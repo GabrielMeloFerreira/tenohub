@@ -55,3 +55,25 @@ export function taskRange(task: Pick<Task, 'startAt' | 'dueAt'>): { start: Date;
   if (!start || !end) return null
   return { start: toDate(start), end: toDate(end) }
 }
+
+/**
+ * Sequência de dias seguidos com pelo menos uma tarefa concluída, terminando hoje (ou
+ * ontem, se hoje ainda não teve nenhuma — a sequência só quebra amanhã).
+ */
+export function completionStreak(tasks: Pick<Task, 'completedAt'>[], now = new Date()): number {
+  const days = new Set(
+    tasks.filter((t) => t.completedAt).map((t) => dayKey(toDate(t.completedAt!)))
+  )
+  const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12)
+  if (!days.has(dayKey(cursor))) cursor.setDate(cursor.getDate() - 1)
+  let streak = 0
+  while (days.has(dayKey(cursor))) {
+    streak++
+    cursor.setDate(cursor.getDate() - 1)
+  }
+  return streak
+}
+
+function dayKey(d: Date) {
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+}

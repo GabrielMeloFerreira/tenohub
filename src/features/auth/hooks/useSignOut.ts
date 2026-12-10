@@ -5,6 +5,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { clearRecentWrites } from '@/lib/pending-writes'
 import { saveQueue } from '@/features/notes/sync/save-queue'
+import { clearOfflineShell } from '@/features/pwa/install'
 import { clearPersistedCache } from '@/lib/idb-persister'
 import { useUiStore } from '@/stores/ui-store'
 import { signOut } from '../server/actions'
@@ -50,6 +51,12 @@ export function useSignOut() {
     saveQueue.clear()
     qc.getMutationCache().clear()
     await clearPersistedCache()
+    await clearOfflineShell()
+    try {
+      localStorage.removeItem('tenohub-focus')
+    } catch {
+      // sem storage
+    }
     qc.clear()
     clearRecentWrites()
     useUiStore.getState().reset()

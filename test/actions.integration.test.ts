@@ -22,11 +22,28 @@ import { listNotes, listTrashedNotes } from '@/features/notes/server/queries'
 import { docFromTitleAndText } from '@/features/notes/utils'
 import { addTagToNote, deleteTag, removeTagFromNote, renameTag } from '@/features/tags/server/actions'
 import { listNoteTagLinks, listTags } from '@/features/tags/server/queries'
-import { createTask, deleteTask, updateTask } from '@/features/tasks/server/actions'
-import { listTasks } from '@/features/tasks/server/queries'
+import {
+  createAutomation,
+  createColumn,
+  createTask,
+  deleteAutomation,
+  deleteColumn,
+  deleteTask,
+  logFocusSession,
+  updateAutomation,
+  updateColumn,
+  updateTask,
+} from '@/features/tasks/server/actions'
+import {
+  ensureDefaultColumns,
+  listAutomations,
+  listRecentFocusSessions,
+  listTaskColumns,
+  listTasks,
+} from '@/features/tasks/server/queries'
 import { newId } from '@/lib/id'
 import { db } from '@/server/db'
-import { folders, notes } from '@/server/db/schema'
+import { folders, notes, subscriptions } from '@/server/db/schema'
 import { signInAs } from './auth-state'
 import { ALICE, BOB, hasTestDb, resetDb } from './db'
 
@@ -379,5 +396,121 @@ describe.skipIf(!hasTestDb)('Server Actions (integração)', () => {
     expect(await listFolders(BOB)).toEqual([])
     const [row] = await db.select().from(notes).where(and(eq(notes.userId, ALICE)))
     expect(row).toBeDefined()
+  })
+})
+
+describe.skipIf(!hasTestDb)('colunas, automações e foco (integração)', () => {
+  beforeEach(async () => {
+    await resetDb()
+    signInAs(ALICE)
+  })
+
+  async function setupColumns() {
+    await ensureDefaultColumns(ALICE, newId)
+    return listTaskColumns(ALICE)
+  }
+
+  it('cria as colunas padrão uma vez só e põe as tarefas sem coluna nelas', async () => {
+    const id = newId()
+    await createTask({ id, title: 'antes das colunas', status: 'done' })
+    await ensureDefaultColumns(ALICE, newId)
+    await ensureDefaultColumns(ALICE, newId)
+    const cols = await listTaskColumns(ALICE)
+    expect(cols.map((c) => c.name)).toEqual(['A fazer', 'Em andamento', 'Concluída'])
+    const [task] = await listTasks(ALICE)
+    expect(task.columnId).toBe(cols[2].id)
+  })
+
+  it('mover de coluna muda o status; concluir vai para a coluna de concluídas', async () => {
+    const [todo, doing, done] = await setupColumns()
+    const id = newId()
+    await createTask({ id, title: 't' })
+    expect((await listTasks(ALICE))[0]).toMatchObject({ columnId: todo.id, status: 'todo' })
+
+    await updateTask({ id, columnId: doing.id })
+    expect((await listTasks(ALICE))[0]).toMatchObject({ columnId: doing.id, status: 'doing' })
+
+    await updateTask({ id, status: 'done' })
+    const t = (await listTasks(ALICE))[0]
+    expect(t).toMatchObject({ columnId: done.id, status: 'done' })
+    expect(t.completedAt).toBeInstanceOf(Date)
+  })
+
+  it('coluna nova, mudar tipo leva as tarefas junto, excluir move para outra', async () => {
+    const [todo] = await setupColumns()
+    const review = newId()
+    await createColumn({ id: review, name: 'Revisão', color: 'violet', category: 'doing', position: 2.5 })
+    const id = newId()
+    await createTask({ id, title: 't', columnId: review })
+    expect((await listTasks(ALICE))[0].status).toBe('doing')
+
+    await updateColumn({ id: review, category: 'done' })
+    expect((await listTasks(ALICE))[0].status).toBe('done')
+
+    expect(await deleteColumn({ id: review, moveTo: review })).toMatchObject({ code: 'invalid' })
+    await deleteColumn({ id: review, moveTo: todo.id })
+    expect((await listTasks(ALICE))[0]).toMatchObject({ columnId: todo.id, status: 'todo', completedAt: null })
+    expect((await listTaskColumns(ALICE)).map((c) => c.name)).not.toContain('Revisão')
+  })
+
+  it('coluna de outro usuário não serve', async () => {
+    const [todo] = await setupColumns()
+    signInAs(BOB)
+    const id = newId()
+    await createTask({ id, title: 'do bob', columnId: todo.id })
+    expect((await listTasks(BOB))[0].columnId).toBeNull()
+    expect(await updateTask({ id, columnId: todo.id })).toMatchObject({ code: 'not_found' })
+    expect(await updateColumn({ id: todo.id, name: 'hack' })).toMatchObject({ code: 'not_found' })
+  })
+
+  it('checklist é salvo e validado', async () => {
+    const id = newId()
+    await createTask({ id, title: 't', checklist: [{ id: 'a', text: 'item', done: false }] })
+    await updateTask({ id, checklist: [{ id: 'a', text: 'item', done: true }] })
+    expect((await listTasks(ALICE))[0].checklist).toEqual([{ id: 'a', text: 'item', done: true }])
+    expect(await updateTask({ id, checklist: [{ id: '', text: 'x', done: false }] })).toMatchObject({ code: 'invalid' })
+  })
+
+  it('automações: plano grátis tem limite de 3 ativas; Pro não', async () => {
+    const [, doing] = await setupColumns()
+    const mk = () => createAutomation({ id: newId(), trigger: { type: 'created' }, action: { type: 'set_start_today' } })
+    expect(await mk()).toEqual({ ok: true })
+    expect(await mk()).toEqual({ ok: true })
+    expect(await mk()).toEqual({ ok: true })
+    expect(await mk()).toMatchObject({ code: 'forbidden' })
+
+    const [first] = await listAutomations(ALICE)
+    await updateAutomation({ id: first.id, enabled: false })
+    expect(await mk()).toEqual({ ok: true })
+    expect(await updateAutomation({ id: first.id, enabled: true })).toMatchObject({ code: 'forbidden' })
+
+    await db.insert(subscriptions).values({ userId: ALICE, plan: 'pro', status: 'active' })
+    expect(await updateAutomation({ id: first.id, enabled: true })).toEqual({ ok: true })
+    expect(
+      await createAutomation({ id: newId(), trigger: { type: 'moved_to_column', columnId: doing.id }, action: { type: 'complete_checklist' } })
+    ).toEqual({ ok: true })
+    expect((await listAutomations(ALICE)).length).toBe(5)
+
+    signInAs(BOB)
+    expect(await listAutomations(BOB)).toEqual([])
+    await deleteAutomation({ id: first.id })
+    expect((await listAutomations(ALICE)).length).toBe(5)
+  })
+
+  it('foco: soma os minutos na tarefa uma vez por sessão', async () => {
+    const taskId = newId()
+    await createTask({ id: taskId, title: 'focar' })
+    const sessionId = newId()
+    await logFocusSession({ id: sessionId, taskId, minutes: 25 })
+    await logFocusSession({ id: sessionId, taskId, minutes: 25 }) // retry
+    await logFocusSession({ id: newId(), taskId: null, minutes: 10 })
+    expect((await listTasks(ALICE))[0].focusMinutes).toBe(25)
+    expect((await listRecentFocusSessions(ALICE)).map((s) => s.minutes).sort()).toEqual([10, 25])
+    expect(await logFocusSession({ id: newId(), taskId, minutes: 0 })).toMatchObject({ code: 'invalid' })
+
+    signInAs(BOB)
+    await logFocusSession({ id: newId(), taskId, minutes: 30 })
+    signInAs(ALICE)
+    expect((await listTasks(ALICE))[0].focusMinutes).toBe(25)
   })
 })

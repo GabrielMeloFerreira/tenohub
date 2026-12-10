@@ -98,15 +98,45 @@ export const noteTags = pgTable(
   (t) => [primaryKey({ columns: [t.noteId, t.tagId] })]
 )
 
+/**
+ * Colunas do quadro de tarefas, criadas pelo usuário (como os buckets do Planner ou os
+ * status do ClickUp). A categoria diz o que a coluna significa: mover uma tarefa para
+ * uma coluna 'done' a conclui.
+ */
+export const taskColumns = pgTable(
+  'task_columns',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').notNull(),
+    name: text('name').notNull(),
+    color: text('color').notNull().default('gray'),
+    category: text('category').$type<'todo' | 'doing' | 'done'>().notNull().default('todo'),
+    position: doublePrecision('position').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('task_columns_user_idx').on(t.userId, t.position),
+    check('task_columns_category_check', sql`${t.category} in ('todo', 'doing', 'done')`),
+  ]
+)
+
+export type ChecklistItem = { id: string; text: string; done: boolean }
+
 export const tasks = pgTable(
   'tasks',
   {
     id: uuid('id').primaryKey(),
     userId: uuid('user_id').notNull(),
     noteId: uuid('note_id').references(() => notes.id, { onDelete: 'set null' }),
+    // Coluna do quadro. Sem coluna (ex.: a coluna foi apagada), a tarefa aparece na
+    // primeira coluna da categoria do status.
+    columnId: uuid('column_id').references(() => taskColumns.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
-    // 'todo' | 'doing' | 'done' — as colunas do quadro.
+    checklist: jsonb('checklist').$type<ChecklistItem[]>().notNull().default([]),
+    // Soma das sessões de foco (Pomodoro) feitas nesta tarefa.
+    focusMinutes: integer('focus_minutes').notNull().default(0),
+    // Categoria da coluna ('todo' | 'doing' | 'done'), mantida em sincronia pelo servidor.
     status: text('status').$type<'todo' | 'doing' | 'done'>().notNull().default('todo'),
     // 0 sem, 1 baixa, 2 média, 3 alta, 4 urgente.
     priority: integer('priority').notNull().default(0),
@@ -126,6 +156,39 @@ export const tasks = pgTable(
       .where(sql`${t.deletedAt} is null`),
     check('tasks_status_check', sql`${t.status} in ('todo', 'doing', 'done')`),
     check('tasks_priority_check', sql`${t.priority} between 0 and 4`),
+  ]
+)
+
+/**
+ * Automações simples das tarefas ("quando X, então Y"). Gatilho e ação são JSON
+ * validados pelo Zod em features/tasks/automations.
+ */
+export const taskAutomations = pgTable(
+  'task_automations',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').notNull(),
+    trigger: jsonb('trigger').$type<Record<string, unknown>>().notNull(),
+    action: jsonb('action').$type<Record<string, unknown>>().notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('task_automations_user_idx').on(t.userId)]
+)
+
+/** Sessões de foco (Pomodoro) concluídas. */
+export const focusSessions = pgTable(
+  'focus_sessions',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').notNull(),
+    taskId: uuid('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    minutes: integer('minutes').notNull(),
+    endedAt: timestamp('ended_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('focus_sessions_user_ended_idx').on(t.userId, t.endedAt),
+    check('focus_sessions_minutes_check', sql`${t.minutes} between 1 and 240`),
   ]
 )
 

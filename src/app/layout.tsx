@@ -22,7 +22,12 @@ const fraunces = Fraunces({
 
 export const metadata: Metadata = {
   title: 'Tenohub',
-  description: 'Suas notas, organizadas e sincronizadas.',
+  description: 'Suas notas e tarefas, organizadas e sincronizadas — mesmo offline.',
+  applicationName: 'Tenohub',
+  // iPhone/iPad: abre em tela cheia quando adicionado à Tela de Início.
+  appleWebApp: { capable: true, title: 'Tenohub', statusBarStyle: 'default' },
+  icons: { apple: '/icons/apple-touch-icon.png' },
+  formatDetection: { telephone: false },
 }
 
 export const viewport: Viewport = {

@@ -28,9 +28,14 @@
 - ⭐ **Favoritas e fixadas** — favoritas têm filtro próprio; fixadas ficam no topo.
 - 🔎 **Busca** (`Ctrl/⌘ K`) — instantânea, offline, ignora acentos e maiúsculas, aceita `#tag`.
 - 🗑️ **Lixeira** — restaurar, excluir de vez, esvaziar; "Desfazer" logo após excluir.
-- ✅ **Tarefas** em quatro visões: **Lista** (por prazo), **Quadro** kanban (arraste entre A fazer / Em andamento / Concluída), **Cronograma** (Gantt: arraste as barras para mudar as datas) e **Calendário**. Status, prioridade, início, prazo, descrição e nota vinculada; adição rápida em linguagem natural (`Pagar boleto sexta !alta`) e resumo do dia/semana.
+- ✅ **Tarefas** no estilo Planner/ClickUp: **Lista** agrupada por coluna (ou por prazo) com prazo, prioridade, checklist e foco; **Quadro** kanban com **colunas personalizadas** (criar, renomear, cor, tipo, reordenar, excluir) e arrastar e soltar; **Cronograma** (Gantt: arraste as barras para mudar as datas). Checklist com progresso, prioridade, início/prazo, descrição e nota vinculada; adição rápida em linguagem natural (`Pagar boleto sexta !alta`); resumo com sequência de dias e tempo focado.
+- ⚡ **Automações** simples ("quando a tarefa entrar em X, então…", "quando o checklist for concluído…"). Grátis: até 3 ativas; Pro: ilimitadas.
+- ⏱️ **Modo foco (Pomodoro)** por tarefa, com painel na barra lateral (como o de voz do Discord), tempo na aba e notificação no fim.
+- ⌨️ **Paleta de comandos** (`Ctrl/⌘ K`): buscar notas e tarefas, navegar, criar e trocar o tema pelo teclado.
+- 📅 **Calendário** em tela própria, com os prazos das tarefas.
+- 🎉 Confete ao concluir uma tarefa (dá para desligar).
 - 🎨 **Aparência** no estilo do Discord: temas Papel, Escuro, Grafite, Onyx e Sistema, 5 cores de destaque, tamanho do texto e fonte das notas — salvos na conta e aplicados sem piscar. No **Pro**: 6 temas de cor com gradiente e cor de destaque personalizada (quem é grátis experimenta em prévia).
-- 🎯 **Modo foco**, 📱 layout para celular.
+- 📱 **App instalável (PWA)**: ícone na tela inicial, tela cheia, atalhos no ícone e abre sem internet. 🎯 Modo foco no editor.
 - 🔐 **Login** com e-mail/senha ou Google, confirmação de e-mail e "esqueci minha senha" (Supabase Auth).
 
 ### 🛣️ Próximos passos
@@ -89,6 +94,15 @@ Acesse [http://localhost:3000](http://localhost:3000).
 - **Authentication › URL Configuration**: em *Site URL* coloque a URL do site e, em *Redirect URLs*, adicione `https://SEU-SITE/auth/callback` (e `http://localhost:3000/auth/callback` para desenvolvimento). Os links de e-mail e o login com Google só voltam para endereços dessa lista.
 - **Authentication › Providers › Google** (opcional) para o botão "Continuar com Google".
 - Com *Confirm email* ligado, o cadastro pede para confirmar o e-mail antes do primeiro login.
+
+### Instalar como app (PWA)
+
+Em produção (HTTPS), o navegador oferece instalar o Tenohub:
+
+- **Android / Chrome / Edge**: menu › *Instalar app* (ou o botão em Configurações › Aplicativo).
+- **iPhone / iPad**: Safari › Compartilhar › *Adicionar à Tela de Início*.
+
+O service worker (`public/sw.js`) só é registrado em produção. Ele guarda a página do app para abrir offline (os dados já ficam no IndexedDB) e é limpo no logout.
 
 ### Plano Pro (enquanto não há pagamento)
 

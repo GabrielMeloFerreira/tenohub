@@ -1,32 +1,45 @@
 'use client'
 
 import { useCallback, useMemo, useState } from 'react'
-import { CalendarDays, ChartGantt, Eye, EyeOff, ListTodo, Search, SquareKanban } from 'lucide-react'
+import { ChartGantt, Eye, EyeOff, ListTodo, Search, SquareKanban, Zap } from 'lucide-react'
 
 import type { Note } from '@/features/notes/types'
+import { useUiStore } from '@/stores/ui-store'
 import { normalize } from '@/features/search/search'
 import { cn } from '@/lib/utils'
 import type { TaskView } from '@/stores/ui-store'
-import type { NewTaskInput } from '../hooks/useTasks'
+import type { Automation, AutomationAction, AutomationTrigger } from '../automations'
 import { addDays, dayDiff, startOfWeek, toDate } from '../dates'
-import { isOverdue } from '../model'
-import type { TaskPatch, UpdateTaskVars } from '../query'
-import type { Task } from '../types'
+import { useFocusSessions, type NewTaskInput } from '../hooks/useTasks'
+import { completionStreak, isOverdue } from '../model'
+import type { ColumnPatch, TaskPatch, UpdateTaskVars } from '../query'
+import type { Task, TaskColumn, TaskStatus } from '../types'
+import AutomationsPanel from './AutomationsPanel'
 import BoardView from './BoardView'
-import CalendarView from './CalendarView'
-import ListView from './ListView'
+import ListView, { type ListGroupBy } from './ListView'
 import QuickAdd from './QuickAdd'
 import TaskDetail from './TaskDetail'
 import TimelineView from './TimelineView'
 
-interface TasksViewProps {
+type Origin = { x: number; y: number }
+
+export interface TasksViewProps {
   tasks: Task[]
+  columns: TaskColumn[]
+  automations: Automation[]
   notes: Note[]
+  isPro: boolean
   view: TaskView
   onChangeView: (view: TaskView) => void
   onCreate: (input: NewTaskInput) => void
-  onUpdate: (vars: UpdateTaskVars) => void
+  onUpdate: (vars: UpdateTaskVars, origin?: Origin) => void
   onDelete: (id: string) => void
+  onCreateColumn: (name: string, category: TaskStatus) => void
+  onUpdateColumn: (id: string, patch: ColumnPatch) => void
+  onDeleteColumn: (id: string, moveTo: string) => void
+  onCreateAutomation: (rule: { trigger: AutomationTrigger; action: AutomationAction }) => void
+  onToggleAutomation: (id: string, enabled: boolean) => void
+  onDeleteAutomation: (id: string) => void
   onOpenNote: (noteId: string) => void
 }
 
@@ -34,49 +47,43 @@ const VIEWS: { value: TaskView; label: string; icon: typeof ListTodo }[] = [
   { value: 'list', label: 'Lista', icon: ListTodo },
   { value: 'board', label: 'Quadro', icon: SquareKanban },
   { value: 'timeline', label: 'Cronograma', icon: ChartGantt },
-  { value: 'calendar', label: 'Calendário', icon: CalendarDays },
 ]
 
-export default function TasksView({
-  tasks,
-  notes,
-  view,
-  onChangeView,
-  onCreate,
-  onUpdate,
-  onDelete,
-  onOpenNote,
-}: TasksViewProps) {
-  const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+/** Tela de tarefas: Lista (ClickUp), Quadro (Planner) e Cronograma (Gantt). */
+export default function TasksView(props: TasksViewProps) {
+  const { tasks, columns, automations, notes, isPro, view, onChangeView, onCreate, onUpdate, onDelete } = props
+  const openTaskId = useUiStore((s) => s.openTaskId)
+  const setOpenTaskId = useUiStore((s) => s.setOpenTaskId)
+  const [automationsOpen, setAutomationsOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [hideDone, setHideDone] = useState(false)
+  const [groupBy, setGroupBy] = useState<ListGroupBy>('column')
+  const sessions = useFocusSessions()
 
   const noteTitles = useMemo(() => new Map(notes.map((n) => [n.id, n.title])), [notes])
 
   const visible = useMemo(() => {
     const q = normalize(query.trim())
     return tasks.filter((t) => {
-      // O quadro tem coluna própria para as concluídas: lá o filtro não se aplica.
+      // O quadro mostra as concluídas na coluna delas: lá o filtro não se aplica.
       if (hideDone && view !== 'board' && t.status === 'done') return false
       if (!q) return true
-      return normalize(`${t.title} ${t.description}`).includes(q)
+      return normalize(`${t.title} ${t.description} ${t.checklist.map((i) => i.text).join(' ')}`).includes(q)
     })
   }, [tasks, query, hideDone, view])
 
-  const counts = useMemo(() => {
+  const stats = useMemo(() => {
     const now = new Date()
     const weekStart = startOfWeek(now)
     const lastWeekStart = addDays(weekStart, -7)
     let open = 0
     let overdue = 0
-    let doing = 0
     let todayTotal = 0
     let todayOpen = 0
     let doneThisWeek = 0
     let doneLastWeek = 0
     for (const t of tasks) {
       if (t.status !== 'done') open++
-      if (t.status === 'doing') doing++
       if (isOverdue(t, now)) overdue++
       if (t.dueAt && dayDiff(now, t.dueAt) === 0) {
         todayTotal++
@@ -88,37 +95,125 @@ export default function TasksView({
         else if (dayDiff(lastWeekStart, at) >= 0) doneLastWeek++
       }
     }
-    return { open, overdue, doing, todayTotal, todayOpen, doneThisWeek, doneLastWeek }
-  }, [tasks])
+    let focusToday = 0
+    let focusWeek = 0
+    for (const s of sessions ?? []) {
+      const at = toDate(s.endedAt)
+      if (dayDiff(now, at) === 0) focusToday += s.minutes
+      if (dayDiff(weekStart, at) >= 0) focusWeek += s.minutes
+    }
+    return {
+      open,
+      overdue,
+      todayTotal,
+      todayOpen,
+      doneThisWeek,
+      doneLastWeek,
+      streak: completionStreak(tasks, now),
+      focusToday,
+      focusWeek,
+    }
+  }, [tasks, sessions])
 
   const openTask = openTaskId ? (tasks.find((t) => t.id === openTaskId) ?? null) : null
 
   const toggleDone = useCallback(
-    (task: Task) => onUpdate({ id: task.id, status: task.status === 'done' ? 'todo' : 'done' }),
+    (task: Task, origin?: Origin) =>
+      onUpdate({ id: task.id, status: task.status === 'done' ? 'todo' : 'done' }, origin),
     [onUpdate]
   )
-  const updateById = useCallback((id: string, patch: TaskPatch) => onUpdate({ id, ...patch }), [onUpdate])
+  const updateById = useCallback(
+    (id: string, patch: TaskPatch, origin?: Origin) => onUpdate({ id, ...patch }, origin),
+    [onUpdate]
+  )
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <header className="shrink-0 border-b border-border px-4 pt-4 md:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <header className="shrink-0 border-b border-border px-4 pt-6 md:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div>
             <h2 className="font-serif text-3xl leading-tight font-normal tracking-tight text-foreground">
               Suas <em className="text-primary">tarefas</em>
             </h2>
-            <p className="text-xs text-muted-foreground first-letter:uppercase">{todayLabel()}</p>
+            <p className="mt-1 text-xs text-muted-foreground first-letter:uppercase">
+              {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
+            </p>
           </div>
-
           <div className="flex items-center gap-2">
-            <label className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 focus-within:border-ring">
+            <button
+              type="button"
+              onClick={() => setAutomationsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-amber-500/50 hover:bg-amber-500/10"
+            >
+              <Zap size={14} className="text-amber-500" />
+              Automações
+              {automations.filter((a) => a.enabled).length > 0 && (
+                <span className="rounded-full bg-amber-500/15 px-1.5 text-[10px] text-amber-600 tabular-nums dark:text-amber-400">
+                  {automations.filter((a) => a.enabled).length}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <StatsStrip stats={stats} />
+
+        <QuickAdd onCreate={onCreate} className="mt-5" />
+
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <nav aria-label="Visualizações" className="-mb-px flex gap-1 overflow-x-auto">
+            {VIEWS.map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => onChangeView(value)}
+                aria-current={view === value ? 'page' : undefined}
+                className={cn(
+                  'inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-3 text-sm transition-colors',
+                  view === value
+                    ? 'border-primary font-medium text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Icon size={15} />
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-2 pb-2.5">
+            {view === 'list' && (
+              <div role="radiogroup" aria-label="Agrupar por" className="hidden rounded-lg bg-muted p-0.5 text-xs sm:flex">
+                {(
+                  [
+                    ['column', 'Por coluna'],
+                    ['due', 'Por prazo'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={groupBy === value}
+                    onClick={() => setGroupBy(value)}
+                    className={cn(
+                      'rounded-md px-2.5 py-1 transition-colors',
+                      groupBy === value ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <label className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 focus-within:border-ring">
               <Search size={13} className="text-muted-foreground" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Filtrar"
                 aria-label="Filtrar tarefas"
-                className="w-24 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground sm:w-32"
+                className="w-20 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground sm:w-32"
               />
             </label>
             {view !== 'board' && (
@@ -127,7 +222,7 @@ export default function TasksView({
                 onClick={() => setHideDone((v) => !v)}
                 aria-pressed={hideDone}
                 title={hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}
-                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
               >
                 {hideDone ? <EyeOff size={13} /> : <Eye size={13} />}
                 <span className="hidden sm:inline">Concluídas</span>
@@ -135,122 +230,137 @@ export default function TasksView({
             )}
           </div>
         </div>
-
-        <StatsStrip counts={counts} />
-
-        <QuickAdd onCreate={onCreate} className="mt-3" />
-
-        <nav aria-label="Visualizações" className="-mb-px mt-3 flex gap-1 overflow-x-auto">
-          {VIEWS.map(({ value, label, icon: Icon }) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => onChangeView(value)}
-              aria-current={view === value ? 'page' : undefined}
-              className={cn(
-                'inline-flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 pb-2 text-sm transition-colors',
-                view === value
-                  ? 'border-primary font-medium text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <Icon size={15} />
-              {label}
-            </button>
-          ))}
-        </nav>
       </header>
 
-      <div className={cn('min-h-0 flex-1', view === 'list' ? 'overflow-y-auto px-2 py-3 md:px-6' : 'overflow-hidden', (view === 'board' || view === 'timeline') && 'py-3 md:px-6')}>
+      <div
+        className={cn(
+          'min-h-0 flex-1',
+          view === 'list' ? 'overflow-y-auto px-3 md:px-8' : 'overflow-hidden pt-5',
+          view === 'timeline' && 'px-4 pb-4 md:px-8'
+        )}
+      >
         {view === 'list' && (
-          <ListView tasks={visible} noteTitles={noteTitles} onOpen={setOpenTaskId} onToggleDone={toggleDone} />
+          <ListView
+            tasks={visible}
+            columns={columns}
+            groupBy={groupBy}
+            noteTitles={noteTitles}
+            onOpen={setOpenTaskId}
+            onToggleDone={toggleDone}
+            onCreate={onCreate}
+          />
         )}
         {view === 'board' && (
           <BoardView
             tasks={visible}
+            columns={columns}
             noteTitles={noteTitles}
             onOpen={setOpenTaskId}
             onUpdate={onUpdate}
             onCreate={onCreate}
+            onCreateColumn={props.onCreateColumn}
+            onUpdateColumn={props.onUpdateColumn}
+            onDeleteColumn={props.onDeleteColumn}
           />
         )}
         {view === 'timeline' && <TimelineView tasks={visible} onOpen={setOpenTaskId} onUpdate={onUpdate} />}
-        {view === 'calendar' && (
-          <CalendarView tasks={visible} onCreate={onCreate} onOpen={setOpenTaskId} onToggleDone={toggleDone} />
-        )}
       </div>
 
       <TaskDetail
         task={openTask}
+        columns={columns}
         notes={notes}
         onClose={() => setOpenTaskId(null)}
         onUpdate={updateById}
         onDelete={onDelete}
         onOpenNote={(noteId) => {
           setOpenTaskId(null)
-          onOpenNote(noteId)
+          props.onOpenNote(noteId)
         }}
+      />
+
+      <AutomationsPanel
+        open={automationsOpen}
+        onOpenChange={setAutomationsOpen}
+        automations={automations}
+        columns={columns}
+        isPro={isPro}
+        onCreate={props.onCreateAutomation}
+        onToggle={props.onToggleAutomation}
+        onDelete={props.onDeleteAutomation}
       />
     </div>
   )
 }
 
-function todayLabel() {
-  return new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
-}
-
-type Counts = {
+type Stats = {
   open: number
   overdue: number
-  doing: number
   todayTotal: number
   todayOpen: number
   doneThisWeek: number
   doneLastWeek: number
+  streak: number
+  focusToday: number
+  focusWeek: number
 }
 
-/** Resumo no topo: o que falta hoje, ritmo da semana, atrasadas e em andamento. */
-function StatsStrip({ counts }: { counts: Counts }) {
-  const diff = counts.doneThisWeek - counts.doneLastWeek
-  const stats = [
+function minutesLabel(min: number) {
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return m ? `${h}h ${m}min` : `${h}h`
+}
+
+/** Resumo no topo: o que falta hoje, ritmo da semana, sequência e foco. */
+function StatsStrip({ stats }: { stats: Stats }) {
+  const diff = stats.doneThisWeek - stats.doneLastWeek
+  const cards = [
     {
       label: 'Para hoje',
-      value: counts.todayOpen,
-      suffix: counts.todayTotal ? ` / ${counts.todayTotal}` : '',
-      hint: counts.todayTotal && !counts.todayOpen ? 'tudo feito por hoje' : `${counts.open} em aberto no total`,
+      value: String(stats.todayOpen),
+      suffix: stats.todayTotal ? ` / ${stats.todayTotal}` : '',
+      hint: stats.overdue
+        ? `${stats.overdue} ${stats.overdue === 1 ? 'atrasada' : 'atrasadas'}`
+        : stats.todayTotal && !stats.todayOpen
+          ? 'tudo feito por hoje 🎉'
+          : `${stats.open} em aberto no total`,
+      tone: stats.overdue ? 'text-destructive' : undefined,
     },
     {
       label: 'Concluídas na semana',
-      value: counts.doneThisWeek,
-      hint:
-        counts.doneLastWeek === 0
-          ? 'semana passada: 0'
-          : `${diff >= 0 ? '+' : ''}${diff} vs semana passada`,
+      value: String(stats.doneThisWeek),
+      hint: stats.doneLastWeek === 0 ? 'semana passada: 0' : `${diff >= 0 ? '+' : ''}${diff} vs semana passada`,
       tone: diff > 0 ? 'text-emerald-500' : undefined,
     },
     {
-      label: 'Atrasadas',
-      value: counts.overdue,
-      hint: counts.overdue ? 'precisam de atenção' : 'nenhuma, boa!',
-      tone: counts.overdue ? 'text-destructive' : undefined,
+      label: 'Sequência',
+      value: `${stats.streak}`,
+      suffix: stats.streak === 1 ? ' dia' : ' dias',
+      hint: stats.streak ? '🔥 concluindo algo todo dia' : 'conclua uma tarefa para começar',
+      tone: stats.streak >= 3 ? 'text-orange-500' : undefined,
     },
-    { label: 'Em andamento', value: counts.doing, hint: 'no quadro' },
+    {
+      label: 'Tempo focado hoje',
+      value: minutesLabel(stats.focusToday),
+      hint: `${minutesLabel(stats.focusWeek)} na semana`,
+    },
   ]
 
   return (
-    // Celular: uma faixa que rola para o lado; desktop: quatro colunas.
-    <div className="-mx-4 mt-3 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 lg:grid lg:grid-cols-4 lg:overflow-visible">
-      {stats.map((s) => (
+    // Celular: faixa que rola para o lado; desktop: quatro colunas.
+    <div className="-mx-4 mt-5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 lg:grid lg:grid-cols-4 lg:overflow-visible">
+      {cards.map((c) => (
         <div
-          key={s.label}
-          className="min-w-[9.5rem] shrink-0 snap-start rounded-lg border border-border bg-card/60 px-3 py-2 lg:min-w-0"
+          key={c.label}
+          className="min-w-[10rem] shrink-0 snap-start rounded-xl border border-border bg-card/60 px-4 py-3 lg:min-w-0"
         >
-          <div className="text-[11px] text-muted-foreground">{s.label}</div>
-          <div className="text-xl font-semibold text-foreground tabular-nums">
-            {s.value}
-            {s.suffix && <small className="text-sm font-normal text-muted-foreground">{s.suffix}</small>}
+          <div className="text-[11px] font-medium text-muted-foreground">{c.label}</div>
+          <div className="mt-0.5 text-xl font-semibold text-foreground tabular-nums">
+            {c.value}
+            {c.suffix && <small className="text-sm font-normal text-muted-foreground">{c.suffix}</small>}
           </div>
-          <div className={cn('truncate text-[11px] text-muted-foreground', s.tone)}>{s.hint}</div>
+          <div className={cn('mt-0.5 truncate text-[11px] text-muted-foreground', c.tone)}>{c.hint}</div>
         </div>
       ))}
     </div>

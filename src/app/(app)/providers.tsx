@@ -14,6 +14,7 @@ import { registerPreferenceMutations } from '@/features/appearance/store'
 import { registerFolderMutations } from '@/features/folders/query'
 import { registerNoteMutations } from '@/features/notes/query'
 import { saveQueue } from '@/features/notes/sync/save-queue'
+import { registerServiceWorker, setupInstallListeners } from '@/features/pwa/install'
 import { registerTagMutations } from '@/features/tags/query'
 import { registerTaskMutations } from '@/features/tasks/query'
 import { createIdbPersister } from '@/lib/idb-persister'
@@ -86,6 +87,12 @@ export default function Providers({
 /** Liga a fila de saves ao QueryClient e protege contra fechar a aba com save pendente. */
 function SyncLifecycle({ persistOptions }: { persistOptions: PersistOptions }) {
   const qc = useQueryClient()
+
+  // PWA: service worker (abrir offline) e aviso de "pode instalar".
+  useEffect(() => {
+    setupInstallListeners()
+    registerServiceWorker()
+  }, [])
 
   useEffect(() => {
     saveQueue.setFlusher((id, content) => mutate(qc, mutationKeys.notes.updateContent, { id, content }))

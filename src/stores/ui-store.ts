@@ -1,11 +1,11 @@
 import { create } from 'zustand'
 
-export type View = 'notes' | 'search' | 'trash' | 'tasks' | 'settings'
+export type View = 'notes' | 'search' | 'trash' | 'tasks' | 'calendar' | 'settings'
 
 /** Como a tela de tarefas mostra as tarefas. Lembrada entre visitas (localStorage). */
-export type TaskView = 'list' | 'board' | 'timeline' | 'calendar'
+export type TaskView = 'list' | 'board' | 'timeline'
 const TASK_VIEW_KEY = 'tenohub-task-view'
-const TASK_VIEWS: TaskView[] = ['list', 'board', 'timeline', 'calendar']
+const TASK_VIEWS: TaskView[] = ['list', 'board', 'timeline']
 
 export function readStoredTaskView(): TaskView | null {
   try {
@@ -33,6 +33,10 @@ type UiState = {
   searchQuery: string
   /** Nota recém-criada: o editor põe o cursor no título ao abri-la. */
   focusRequest: string | null
+  /** Tarefa aberta no painel de detalhes (tarefas e calendário). */
+  openTaskId: string | null
+  /** Paleta de comandos (Ctrl/⌘ K). */
+  paletteOpen: boolean
   setView: (view: View) => void
   setTaskView: (taskView: TaskView) => void
   setListFilter: (filter: ListFilter) => void
@@ -40,6 +44,8 @@ type UiState = {
   setFocusMode: (on: boolean) => void
   setSearchQuery: (query: string) => void
   requestFocus: (noteId: string | null) => void
+  setOpenTaskId: (id: string | null) => void
+  setPaletteOpen: (open: boolean) => void
   reset: () => void
 }
 
@@ -51,6 +57,8 @@ const initial = {
   focusMode: false,
   searchQuery: '',
   focusRequest: null as string | null,
+  openTaskId: null as string | null,
+  paletteOpen: false,
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -69,5 +77,7 @@ export const useUiStore = create<UiState>((set) => ({
   setFocusMode: (focusMode) => set({ focusMode }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   requestFocus: (focusRequest) => set({ focusRequest }),
+  setOpenTaskId: (openTaskId) => set({ openTaskId }),
+  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   reset: () => set(initial),
 }))

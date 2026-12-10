@@ -30,7 +30,7 @@ import {
 import ProBadge from '@/features/appearance/components/ProBadge'
 import { useSignOut } from '@/features/auth/hooks/useSignOut'
 import type { PlanInfo } from '@/lib/plan'
-import type { ListFilter, TaskView, View } from '@/stores/ui-store'
+import type { ListFilter, View } from '@/stores/ui-store'
 import UserAvatar from './UserAvatar'
 
 const noopSubscribe = () => () => {}
@@ -43,7 +43,6 @@ export function useIsMac() {
 
 interface NavSidebarProps {
   view: View
-  taskView: TaskView
   listFilter: ListFilter
   user: { name: string; email: string; avatarUrl: string | null }
   plan: PlanInfo
@@ -53,13 +52,14 @@ interface NavSidebarProps {
   tags: React.ReactNode
   onChangeView: (view: View) => void
   onChangeFilter: (filter: ListFilter) => void
-  onOpenTasks: (taskView?: TaskView) => void
   onCreateNote: () => void
+  onOpenPalette: () => void
+  /** Sessão de foco em andamento (painel estilo "conectado em voz" do Discord). */
+  focusPanel?: React.ReactNode
 }
 
 export default function NavSidebar({
   view,
-  taskView,
   listFilter,
   user,
   plan,
@@ -69,8 +69,9 @@ export default function NavSidebar({
   tags,
   onChangeView,
   onChangeFilter,
-  onOpenTasks,
   onCreateNote,
+  onOpenPalette,
+  focusPanel,
 }: NavSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   const { signOut, pending: signingOut } = useSignOut()
@@ -113,7 +114,7 @@ export default function NavSidebar({
 
         <button
           type="button"
-          onClick={go(() => onChangeView('search'))}
+          onClick={go(onOpenPalette)}
           className="mt-3 inline-flex w-full items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <Search size={15} />
@@ -156,8 +157,8 @@ export default function NavSidebar({
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={view === 'tasks' && taskView !== 'calendar'}
-                  onClick={go(() => onOpenTasks())}
+                  isActive={view === 'tasks'}
+                  onClick={go(() => onChangeView('tasks'))}
                 >
                   <CheckSquare />
                   <span>Tarefas</span>
@@ -166,8 +167,8 @@ export default function NavSidebar({
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={view === 'tasks' && taskView === 'calendar'}
-                  onClick={go(() => onOpenTasks('calendar'))}
+                  isActive={view === 'calendar'}
+                  onClick={go(() => onChangeView('calendar'))}
                 >
                   <Calendar />
                   <span>Calendário</span>
@@ -186,6 +187,7 @@ export default function NavSidebar({
         </SidebarGroup>
       </SidebarContent>
 
+      {focusPanel}
       {plan.tier !== 'pro' && <UpgradeCard onOpen={go(onOpenPro)} />}
 
       <SidebarFooter>

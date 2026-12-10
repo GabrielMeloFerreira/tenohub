@@ -2,10 +2,37 @@
 
 import { useCallback, useEffect, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import {
+  Calendar,
+  CheckSquare,
+  ChartGantt,
+  Download,
+  FilePlus,
+  LogOut,
+  Moon,
+  NotebookText,
+  Settings,
+  SquareKanban,
+  Star,
+  Sun,
+  Timer,
+  TimerOff,
+  Trash2,
+} from 'lucide-react'
+
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
+import { useSignOut } from '@/features/auth/hooks/useSignOut'
+import CommandPalette, { type Command } from '@/features/command/CommandPalette'
+import FocusPanel, { useFocusSession } from '@/features/focus/FocusPanel'
+import { startFocus, stopFocus } from '@/features/focus/store'
+import { saveAppearance } from '@/features/appearance/store'
+import { themeById } from '@/features/appearance/catalog'
+import { parseQuickTask } from '@/features/tasks/quick-add'
+import { useInstallState } from '@/features/pwa/InstallCard'
+import { promptInstall } from '@/features/pwa/install'
 import type { Appearance } from '@/features/appearance/catalog'
 import PreviewBanner from '@/features/appearance/components/PreviewBanner'
-import { useAppearanceSync } from '@/features/appearance/hooks'
+import { useAppearanceState, useAppearanceSync } from '@/features/appearance/hooks'
 import FolderList from '@/features/folders/components/FolderList'
 import { useFolders } from '@/features/folders/hooks/useFolders'
 import type { FolderWithCount } from '@/features/folders/types'
@@ -19,22 +46,18 @@ import SettingsView from '@/features/settings/components/SettingsView'
 import TagList from '@/features/tags/components/TagList'
 import { useTags } from '@/features/tags/hooks/useTags'
 import type { NoteTagLink, Tag } from '@/features/tags/types'
+import CalendarScreen from '@/features/tasks/components/CalendarScreen'
 import TasksView from '@/features/tasks/components/TasksView'
 import { useTasks } from '@/features/tasks/hooks/useTasks'
-import type { Task } from '@/features/tasks/types'
+import type { Automation } from '@/features/tasks/automations'
+import type { Task, TaskColumn } from '@/features/tasks/types'
 import TrashView from '@/features/trash/components/TrashView'
 import { mutate } from '@/lib/mutate'
 import type { PlanInfo } from '@/lib/plan'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
 import { toast } from '@/lib/toast'
-import { readStoredTaskView, useUiStore, type ListFilter, type TaskView, type View } from '@/stores/ui-store'
+import { readStoredTaskView, useUiStore, type ListFilter, type View } from '@/stores/ui-store'
 import NavSidebar from './NavSidebar'
-
-/** Última visão de tarefas que não é o calendário (para o item "Tarefas"). */
-function readStoredListLikeView(): TaskView | null {
-  const stored = readStoredTaskView()
-  return stored && stored !== 'calendar' ? stored : null
-}
 
 export type AppUser = { name: string; email: string; avatarUrl: string | null }
 
@@ -44,6 +67,8 @@ interface AppShellProps {
   initialTags: Tag[]
   initialNoteTagLinks: NoteTagLink[]
   initialTasks: Task[]
+  initialColumns: TaskColumn[]
+  initialAutomations: Automation[]
   appearance: Appearance | null
   plan: PlanInfo
   user: AppUser
@@ -54,6 +79,7 @@ const viewTitles: Record<View, string> = {
   search: 'Buscar',
   trash: 'Lixeira',
   tasks: 'Tarefas',
+  calendar: 'Calendário',
   settings: 'Configurações',
 }
 
@@ -63,6 +89,8 @@ export default function AppShell({
   initialTags,
   initialNoteTagLinks,
   initialTasks,
+  initialColumns,
+  initialAutomations,
   appearance,
   plan,
   user,
@@ -73,7 +101,11 @@ export default function AppShell({
   const notesApi = useNotes(initialNotes)
   const foldersApi = useFolders(initialFolders)
   const tagsApi = useTags(initialTags, initialNoteTagLinks)
-  const tasksApi = useTasks(initialTasks)
+  const tasksApi = useTasks({
+    tasks: initialTasks,
+    columns: initialColumns,
+    automations: initialAutomations,
+  })
 
   const view = useUiStore((s) => s.view)
   const taskView = useUiStore((s) => s.taskView)
@@ -256,20 +288,23 @@ export default function AppShell({
     [setFocusMode]
   )
 
-  const handleOpenTasks = useCallback(
-    (next?: TaskView) => {
-      const current = useUiStore.getState().taskView
-      // "Tarefas" volta para a última visão que não seja o calendário.
-      setTaskView(next ?? (current === 'calendar' ? (readStoredListLikeView() ?? 'list') : current))
-      setView('tasks')
-    },
-    [setTaskView, setView]
-  )
-
   // Visão de tarefas da última visita.
   useEffect(() => {
     const stored = readStoredTaskView()
     if (stored) useUiStore.setState({ taskView: stored })
+  }, [])
+
+  // Atalhos do ícone do app instalado (manifest): ?tela=tarefas, ?acao=nova-nota…
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const tela = params.get('tela')
+    const acao = params.get('acao')
+    if (!tela && !acao) return
+    if (tela === 'tarefas') setView('tasks')
+    else if (tela === 'calendario') setView('calendar')
+    if (acao === 'nova-nota') handleCreateNote()
+    window.history.replaceState(null, '', '/')
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só na abertura
   }, [])
 
   // ── Atalhos de teclado ───────────────────────────────────────────────────────
@@ -278,8 +313,8 @@ export default function AppShell({
       const mod = e.metaKey || e.ctrlKey
       if (mod && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setFocusMode(false)
-        setView('search')
+        const { paletteOpen, setPaletteOpen } = useUiStore.getState()
+        setPaletteOpen(!paletteOpen)
       } else if (mod && e.altKey && e.code === 'KeyN') {
         e.preventDefault()
         handleCreateNote()
@@ -290,6 +325,101 @@ export default function AppShell({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [setView, setFocusMode, handleCreateNote])
+
+  // ── Paleta de comandos ───────────────────────────────────────────────────────
+  const paletteOpen = useUiStore((s) => s.paletteOpen)
+  const setPaletteOpen = useUiStore((s) => s.setPaletteOpen)
+  const setOpenTaskId = useUiStore((s) => s.setOpenTaskId)
+  const focusSession = useFocusSession()
+  const appearanceState = useAppearanceState()
+  const installState = useInstallState()
+  const { signOut } = useSignOut()
+
+  const commands = useMemo<Command[]>(() => {
+    const goTasks = (v: 'list' | 'board' | 'timeline') => () => {
+      setTaskView(v)
+      setView('tasks')
+    }
+    // Tema efetivo agora (considera "Sistema"); só existe no navegador.
+    const dark =
+      appearanceState.saved.theme === 'system'
+        ? typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+        : themeById(appearanceState.saved.theme).mode === 'dark'
+    const list: Command[] = [
+      { id: 'new-note', label: 'Nova nota', icon: FilePlus, group: 'Ações', shortcut: 'Ctrl Alt N', run: handleCreateNote },
+      { id: 'go-notes', label: 'Todas as notas', icon: NotebookText, group: 'Ir para', run: () => setListFilter({ kind: 'all' }) },
+      { id: 'go-favorites', label: 'Favoritas', icon: Star, group: 'Ir para', run: () => setListFilter({ kind: 'favorites' }) },
+      { id: 'go-tasks', label: 'Tarefas · Lista', icon: CheckSquare, group: 'Ir para', keywords: 'todo afazeres', run: goTasks('list') },
+      { id: 'go-board', label: 'Tarefas · Quadro', icon: SquareKanban, group: 'Ir para', keywords: 'kanban planner', run: goTasks('board') },
+      { id: 'go-timeline', label: 'Tarefas · Cronograma', icon: ChartGantt, group: 'Ir para', keywords: 'gantt timeline', run: goTasks('timeline') },
+      { id: 'go-calendar', label: 'Calendário', icon: Calendar, group: 'Ir para', run: () => setView('calendar') },
+      { id: 'go-trash', label: 'Lixeira', icon: Trash2, group: 'Ir para', run: () => setView('trash') },
+      { id: 'go-settings', label: 'Configurações', icon: Settings, group: 'Ir para', keywords: 'tema aparência conta', run: () => setView('settings') },
+      {
+        id: 'toggle-theme',
+        label: dark ? 'Mudar para o tema claro' : 'Mudar para o tema escuro',
+        icon: dark ? Sun : Moon,
+        group: 'Aparência',
+        keywords: 'tema claro escuro dark light',
+        run: () => saveAppearance(qc, { theme: dark ? 'paper' : 'dark' }),
+      },
+      focusSession
+        ? { id: 'focus-stop', label: 'Encerrar a sessão de foco', icon: TimerOff, group: 'Foco', run: () => stopFocus(qc) }
+        : { id: 'focus-start', label: 'Iniciar foco de 25 min', icon: Timer, group: 'Foco', keywords: 'pomodoro', run: () => startFocus(null, 25) },
+      { id: 'sign-out', label: 'Sair da conta', icon: LogOut, group: 'Ações', keywords: 'logout', run: () => void signOut() },
+    ]
+    if (installState === 'available') {
+      list.splice(1, 0, {
+        id: 'install',
+        label: 'Instalar o Tenohub como app',
+        icon: Download,
+        group: 'Ações',
+        keywords: 'pwa instalar aplicativo celular',
+        run: () => void promptInstall(),
+      })
+    }
+    return list
+  }, [handleCreateNote, setListFilter, setTaskView, setView, qc, focusSession, signOut, appearanceState.saved.theme, installState])
+
+  const handlePaletteCreateTask = useCallback(
+    (text: string) => {
+      const parsed = parseQuickTask(text)
+      tasksApi.createTask({ title: parsed.title, dueAt: parsed.dueAt, priority: parsed.priority ?? 0 })
+      toast('Tarefa criada', { description: parsed.title })
+    },
+    [tasksApi]
+  )
+
+  const handlePaletteCreateNote = useCallback(
+    (title: string) => {
+      handleCreateNote()
+      const id = useUiStore.getState().selectedNoteId
+      if (id) updateContent(id, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: title }] }, { type: 'paragraph' }] })
+    },
+    [handleCreateNote, updateContent]
+  )
+
+  const palette = (
+    <CommandPalette
+      open={paletteOpen}
+      onOpenChange={setPaletteOpen}
+      commands={commands}
+      notes={sortedNotes}
+      tasks={tasksApi.tasks}
+      tagNamesOf={tagNamesOf}
+      onOpenNote={handleOpenNote}
+      onOpenTask={(id) => {
+        setView('tasks')
+        setOpenTaskId(id)
+      }}
+      onCreateNote={handlePaletteCreateNote}
+      onCreateTask={handlePaletteCreateTask}
+      onFullSearch={(q) => {
+        setSearchQuery(q)
+        setView('search')
+      }}
+    />
+  )
 
   // Modo foco só faz sentido com uma nota aberta.
   const inFocus = focusMode && !isMobile && selectedNote !== null && (view === 'notes' || view === 'search')
@@ -342,9 +472,31 @@ export default function AppShell({
       content = (
         <TasksView
           tasks={tasksApi.tasks}
+          columns={tasksApi.columns}
+          automations={tasksApi.automations}
           notes={notes}
+          isPro={isPro}
           view={taskView}
           onChangeView={setTaskView}
+          onCreate={tasksApi.createTask}
+          onUpdate={tasksApi.updateTask}
+          onDelete={tasksApi.deleteTask}
+          onCreateColumn={tasksApi.createColumn}
+          onUpdateColumn={tasksApi.updateColumn}
+          onDeleteColumn={tasksApi.deleteColumn}
+          onCreateAutomation={tasksApi.createAutomation}
+          onToggleAutomation={tasksApi.setAutomationEnabled}
+          onDeleteAutomation={tasksApi.deleteAutomation}
+          onOpenNote={handleOpenNote}
+        />
+      )
+      break
+    case 'calendar':
+      content = (
+        <CalendarScreen
+          tasks={tasksApi.tasks}
+          columns={tasksApi.columns}
+          notes={notes}
           onCreate={tasksApi.createTask}
           onUpdate={tasksApi.updateTask}
           onDelete={tasksApi.deleteTask}
@@ -380,10 +532,10 @@ export default function AppShell({
   return (
     <>
       <PreviewBanner onSeePro={openPro} />
+      {palette}
       {!inFocus && (isMobile || sidebarOpen) && (
         <NavSidebar
           view={view}
-          taskView={taskView}
           listFilter={listFilter}
           user={user}
           plan={plan}
@@ -391,8 +543,9 @@ export default function AppShell({
           counts={{ all: notes.length, favorites: favoritesCount, openTasks }}
           onChangeView={setView}
           onChangeFilter={handleChangeFilter}
-          onOpenTasks={handleOpenTasks}
           onCreateNote={handleCreateNote}
+          onOpenPalette={() => setPaletteOpen(true)}
+          focusPanel={<FocusPanel />}
           folders={
             <FolderList
               folders={folders}
@@ -425,12 +578,9 @@ export default function AppShell({
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
             <SidebarTrigger className="size-8" />
             <span className="truncate text-sm font-medium text-foreground">
-              {view === 'notes'
-                ? listTitle
-                : view === 'tasks' && taskView === 'calendar'
-                  ? 'Calendário'
-                  : viewTitles[view]}
+              {view === 'notes' ? listTitle : viewTitles[view]}
             </span>
+            <FocusPanel compact />
           </div>
         )}
         <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">{content}</div>
