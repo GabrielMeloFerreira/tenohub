@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 interface SettingsViewProps {
   user: { name: string; email: string; avatarUrl: string | null }
   plan: PlanInfo
+  onOpenPro: () => void
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -30,7 +31,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-export default function SettingsView({ user, plan }: SettingsViewProps) {
+export default function SettingsView({ user, plan, onOpenPro }: SettingsViewProps) {
   // A prévia de um tema Pro vale só enquanto as configurações estão abertas.
   useEffect(() => endPreview, [])
   const [state, formAction, pending] = useActionState<AuthState, FormData>(updateProfile, null)
@@ -101,7 +102,7 @@ export default function SettingsView({ user, plan }: SettingsViewProps) {
         </Section>
 
         <Section title="Plano">
-          <ProCard plan={plan} />
+          <ProCard plan={plan} onOpenPro={onOpenPro} />
         </Section>
 
         <Section title="Segurança">

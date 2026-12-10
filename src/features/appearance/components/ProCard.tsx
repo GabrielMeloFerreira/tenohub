@@ -2,12 +2,11 @@
 
 import { Check } from 'lucide-react'
 
+import { formatBRL, monthlyEquivalentCents, PRO_PERKS } from '@/features/pro/catalog'
 import type { PlanInfo } from '@/lib/plan'
 
-const PERKS = ['6 temas de cor com gradiente', 'Cor de destaque personalizada', 'Novos recursos Pro primeiro']
-
-/** Cartão do plano Pro (configurações). Pagamento ainda não integrado. */
-export default function ProCard({ plan }: { plan: PlanInfo }) {
+/** Cartão do plano Pro (configurações). Leva à tela do Pro, onde fica a assinatura. */
+export default function ProCard({ plan, onOpenPro }: { plan: PlanInfo; onOpenPro: () => void }) {
   const isPro = plan.tier === 'pro'
   return (
     <div
@@ -28,7 +27,7 @@ export default function ProCard({ plan }: { plan: PlanInfo }) {
               : 'Deixe o Tenohub com a sua cara.'}
           </p>
           <ul className="mt-3 flex flex-col gap-1 text-sm">
-            {PERKS.map((p) => (
+            {PRO_PERKS.map((p) => (
               <li key={p} className="flex items-center gap-2">
                 <Check size={14} className="shrink-0" />
                 {p}
@@ -36,21 +35,20 @@ export default function ProCard({ plan }: { plan: PlanInfo }) {
             ))}
           </ul>
         </div>
-        {!isPro && (
-          <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-col items-end gap-1">
+          {!isPro && (
             <span className="text-sm">
-              <strong className="text-xl">R$ 19</strong>/mês
+              a partir de <strong className="text-xl">{formatBRL(monthlyEquivalentCents('yearly'))}</strong>/mês
             </span>
-            <button
-              type="button"
-              disabled
-              title="O pagamento ainda não está disponível"
-              className="rounded-md bg-white/95 px-3 py-1.5 text-sm font-semibold text-[#6b2f0f] disabled:opacity-80"
-            >
-              Assinar · em breve
-            </button>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            onClick={onOpenPro}
+            className="rounded-md bg-white/95 px-3 py-1.5 text-sm font-semibold text-[#6b2f0f] hover:bg-white"
+          >
+            {isPro ? 'Ver meu plano' : 'Ver planos'}
+          </button>
+        </div>
       </div>
     </div>
   )

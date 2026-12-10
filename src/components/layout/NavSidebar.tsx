@@ -248,7 +248,7 @@ function UpgradeCard({ onOpen }: { onOpen: () => void }) {
       </button>
       <p className="relative text-xs font-semibold">Tenohub Pro</p>
       <p className="relative mt-0.5 mb-2 text-[11px] leading-snug text-white/85">
-        Temas de cor exclusivos e cor de destaque personalizada.
+        Temas exclusivos, cor de destaque e automações ilimitadas.
       </p>
       <button
         type="button"

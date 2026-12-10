@@ -10,7 +10,8 @@ import type { z } from 'zod'
  * que o TanStack Query re-tenta.
  */
 
-export type ActionFailureCode = 'invalid' | 'not_found' | 'conflict' | 'forbidden'
+/** `unavailable`: o recurso ainda não está disponível (ex.: pagamento do Pro). */
+export type ActionFailureCode = 'invalid' | 'not_found' | 'conflict' | 'forbidden' | 'unavailable'
 
 export type ActionFailure = { ok: false; code: ActionFailureCode; message: string }
 

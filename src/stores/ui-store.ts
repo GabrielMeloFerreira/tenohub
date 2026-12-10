@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type View = 'notes' | 'search' | 'trash' | 'tasks' | 'calendar' | 'settings'
+export type View = 'notes' | 'search' | 'trash' | 'tasks' | 'calendar' | 'settings' | 'pro'
 
 /** Como a tela de tarefas mostra as tarefas. Lembrada entre visitas (localStorage). */
 export type TaskView = 'list' | 'board' | 'timeline'

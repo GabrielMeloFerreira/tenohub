@@ -43,7 +43,7 @@
 - [ ] Compartilhar nota por link
 - [ ] Lembretes e notificações
 - [ ] Exportar notas (Markdown/PDF)
-- [ ] Pagamento do Pro (o app já lê o plano da tabela `subscriptions`; falta o gateway)
+- [ ] Pagamento do Pro (a tela de assinatura e o plano em `subscriptions` já existem; falta o gateway em `startCheckout`)
 - [ ] Sync incremental (`?since=`) e busca no servidor quando o volume crescer
 
 ---
@@ -105,6 +105,12 @@ Em produção (HTTPS), o navegador oferece instalar o Tenohub:
 O service worker (`public/sw.js`) só é registrado em produção. Ele guarda a página do app para abrir offline (os dados já ficam no IndexedDB) e é limpo no logout.
 
 ### Plano Pro (enquanto não há pagamento)
+
+A tela do Pro (barra lateral › *Conhecer o Pro*, Configurações › Plano, paleta de comandos ou `/?tela=pro`) já tem a escolha do plano (mensal/anual), da forma de pagamento (cartão/Pix) e o resumo. Falta só o pagamento em si:
+
+- **Preços e recursos** ficam em `src/features/pro/catalog.ts` (valores em centavos).
+- **Integração do gateway**: `startCheckout` em `src/features/pro/server/actions.ts`. Hoje ela valida o pedido e responde que o pagamento ainda não está disponível (nenhuma cobrança é feita). É ali que se cria a cobrança, com o preço do catálogo, nunca um valor vindo do cliente. A linha em `subscriptions` deve ser gravada pelo webhook do gateway.
+- O passo 3 da tela ("Pagamento") é onde entra o formulário seguro do provedor (cartão) ou o QR Code do Pix.
 
 O app considera Pro quem tem uma linha em `subscriptions` com `plan = 'pro'` e `status` `active` ou `trialing` dentro do período. Para testar:
 

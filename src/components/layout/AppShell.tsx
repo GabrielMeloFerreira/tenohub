@@ -12,6 +12,7 @@ import {
   Moon,
   NotebookText,
   Settings,
+  Sparkles,
   SquareKanban,
   Star,
   Sun,
@@ -42,6 +43,7 @@ import { useNotes } from '@/features/notes/hooks/useNotes'
 import { sortNotes } from '@/features/notes/sync/merge'
 import type { Note } from '@/features/notes/types'
 import SearchPanel from '@/features/search/components/SearchPanel'
+import ProView from '@/features/pro/components/ProView'
 import SettingsView from '@/features/settings/components/SettingsView'
 import TagList from '@/features/tags/components/TagList'
 import { useTags } from '@/features/tags/hooks/useTags'
@@ -81,6 +83,7 @@ const viewTitles: Record<View, string> = {
   tasks: 'Tarefas',
   calendar: 'Calendário',
   settings: 'Configurações',
+  pro: 'Tenohub Pro',
 }
 
 export default function AppShell({
@@ -274,13 +277,10 @@ export default function AppShell({
     [setListFilter, closeMobileNav]
   )
 
-  /** Abre Configurações já no cartão do Pro. */
+  /** Abre a tela do Pro (planos e assinatura). */
   const openPro = useCallback(() => {
-    setView('settings')
+    setView('pro')
     closeMobileNav()
-    requestAnimationFrame(() =>
-      document.getElementById('pro')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    )
   }, [setView, closeMobileNav])
 
   const toggleFocusMode = useCallback(
@@ -302,6 +302,7 @@ export default function AppShell({
     if (!tela && !acao) return
     if (tela === 'tarefas') setView('tasks')
     else if (tela === 'calendario') setView('calendar')
+    else if (tela === 'pro') setView('pro')
     if (acao === 'nova-nota') handleCreateNote()
     window.history.replaceState(null, '', '/')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só na abertura
@@ -355,6 +356,7 @@ export default function AppShell({
       { id: 'go-calendar', label: 'Calendário', icon: Calendar, group: 'Ir para', run: () => setView('calendar') },
       { id: 'go-trash', label: 'Lixeira', icon: Trash2, group: 'Ir para', run: () => setView('trash') },
       { id: 'go-settings', label: 'Configurações', icon: Settings, group: 'Ir para', keywords: 'tema aparência conta', run: () => setView('settings') },
+      { id: 'go-pro', label: isPro ? 'Meu plano Pro' : 'Assinar o Tenohub Pro', icon: Sparkles, group: 'Ir para', keywords: 'pro plano assinatura pagamento upgrade premium', run: openPro },
       {
         id: 'toggle-theme',
         label: dark ? 'Mudar para o tema claro' : 'Mudar para o tema escuro',
@@ -379,7 +381,7 @@ export default function AppShell({
       })
     }
     return list
-  }, [handleCreateNote, setListFilter, setTaskView, setView, qc, focusSession, signOut, appearanceState.saved.theme, installState])
+  }, [handleCreateNote, setListFilter, setTaskView, setView, qc, focusSession, signOut, appearanceState.saved.theme, installState, isPro, openPro])
 
   const handlePaletteCreateTask = useCallback(
     (text: string) => {
@@ -505,7 +507,10 @@ export default function AppShell({
       )
       break
     case 'settings':
-      content = <SettingsView user={user} plan={plan} />
+      content = <SettingsView user={user} plan={plan} onOpenPro={openPro} />
+      break
+    case 'pro':
+      content = <ProView plan={plan} onTryThemes={() => setView('settings')} />
       break
     default:
       content = (
