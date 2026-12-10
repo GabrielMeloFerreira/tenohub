@@ -3,24 +3,52 @@
 import { Extension, type Editor } from '@tiptap/core'
 import Image from '@tiptap/extension-image'
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
+import { ReactNodeViewRenderer } from '@tiptap/react'
 
 import { toast } from '@/lib/toast'
+import ImageView from './components/ImageView'
 import { imageIdFromSrc } from './constants'
-import { addImage, ImageFileError, localPreview, subscribeUploads, uploadStatus } from './upload'
+import { addImage, ImageFileError } from './upload'
 
-const STATUS_TEXT = {
-  uploading: 'Enviando…',
-  waiting: 'Envio pendente — tentando de novo',
-  failed: 'Não foi possível enviar',
-} as const
+/** Lê a largura (% do texto) guardada no HTML; fora de 10–100 vira tamanho natural. */
+function parseWidth(el: HTMLElement): number | null {
+  const value = Number(el.getAttribute('data-width'))
+  return value >= 10 && value <= 100 ? Math.round(value) : null
+}
 
 /**
  * Imagem da nota. Só aceita imagens nossas (/api/images/<id>): colar HTML de outro site
- * não embute imagens externas (rastreio, links que quebram). Enquanto envia, mostra a
- * prévia local e o andamento.
+ * não embute imagens externas (rastreio, links que quebram).
+ *
+ * Atributos além dos do TipTap: `align` (esquerda/meio/direita), `width` (% da largura
+ * do texto; null = natural) e `spoiler` (borrada até clicar). A edição fica no ImageView.
  */
 export const NoteImage = Image.extend({
   draggable: true,
+
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      align: {
+        default: 'center',
+        parseHTML: (el) => {
+          const value = el.getAttribute('data-align')
+          return value === 'left' || value === 'right' ? value : 'center'
+        },
+        renderHTML: (attrs) => ({ 'data-align': attrs.align }),
+      },
+      width: {
+        default: null,
+        parseHTML: (el) => parseWidth(el as HTMLElement),
+        renderHTML: (attrs) => (attrs.width ? { 'data-width': attrs.width } : {}),
+      },
+      spoiler: {
+        default: false,
+        parseHTML: (el) => el.hasAttribute('data-spoiler'),
+        renderHTML: (attrs) => (attrs.spoiler ? { 'data-spoiler': '' } : {}),
+      },
+    }
+  },
 
   parseHTML() {
     return [
@@ -32,48 +60,7 @@ export const NoteImage = Image.extend({
   },
 
   addNodeView() {
-    return ({ node: initial }) => {
-      let node = initial
-      const dom = document.createElement('figure')
-      dom.className = 'note-image'
-      const img = document.createElement('img')
-      img.draggable = false
-      img.decoding = 'async'
-      const badge = document.createElement('span')
-      badge.className = 'note-image-status'
-      badge.setAttribute('aria-live', 'polite')
-      dom.append(img, badge)
-
-      img.addEventListener('load', () => delete dom.dataset.broken)
-      img.addEventListener('error', () => {
-        dom.dataset.broken = 'true'
-      })
-
-      const render = () => {
-        const src = node.attrs.src as string
-        const id = imageIdFromSrc(src)
-        const shown = (id && localPreview(id)) || src
-        if (img.getAttribute('src') !== shown) img.setAttribute('src', shown)
-        img.alt = (node.attrs.alt as string | null) ?? ''
-        const status = id ? uploadStatus(id) : undefined
-        if (status) dom.dataset.status = status
-        else delete dom.dataset.status
-        badge.textContent = status ? STATUS_TEXT[status] : ''
-      }
-
-      render()
-      const unsubscribe = subscribeUploads(render)
-      return {
-        dom,
-        update(updated) {
-          if (updated.type !== node.type) return false
-          node = updated
-          render()
-          return true
-        },
-        destroy: unsubscribe,
-      }
-    }
+    return ReactNodeViewRenderer(ImageView)
   },
 }).configure({ inline: false, allowBase64: false })
 

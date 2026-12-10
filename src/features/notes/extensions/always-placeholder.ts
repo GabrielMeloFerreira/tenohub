@@ -4,7 +4,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 /**
  * Placeholder sempre visível nos blocos vazios (não depende de foco/seleção).
- * 1º bloco → "Título"; 2º bloco → "nota".
+ * 1º bloco → "Título"; 2º bloco → "nota"; coluna vazia → "Escreva aqui…".
  */
 export const AlwaysPlaceholder = Extension.create({
   name: 'alwaysPlaceholder',
@@ -30,6 +30,20 @@ export const AlwaysPlaceholder = Extension.create({
                     })
                   )
                 }
+              }
+              // Coluna com um só bloco de texto vazio: mostra onde escrever.
+              if (node.type.name === 'columns') {
+                node.forEach((column, columnOffset) => {
+                  const only = column.firstChild
+                  if (column.childCount !== 1 || !only?.isTextblock || !isNodeEmpty(only)) return
+                  const from = offset + 1 + columnOffset + 1
+                  decos.push(
+                    Decoration.node(from, from + only.nodeSize, {
+                      class: 'is-empty',
+                      'data-placeholder': 'Escreva aqui…',
+                    })
+                  )
+                })
               }
               index += 1
             })

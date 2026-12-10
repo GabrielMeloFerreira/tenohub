@@ -322,21 +322,41 @@ html[data-editor-font='mono'] .ProseMirror {
 
 /* ── Imagens ─────────────────────────────────────────────────────────────── */
 .ProseMirror figure.note-image {
-  position: relative;
+  display: flex;
+  justify-content: center;
   margin: 1em 0;
+}
+
+.ProseMirror figure.note-image[data-align='left'] {
+  justify-content: flex-start;
+}
+
+.ProseMirror figure.note-image[data-align='right'] {
+  justify-content: flex-end;
+}
+
+/* Moldura: recebe a largura (% do texto) e posiciona barra, alças e avisos. */
+.note-image-frame {
+  position: relative;
   width: fit-content;
   max-width: 100%;
 }
 
-.ProseMirror figure.note-image img {
+.note-image-frame[style*='width'] img {
+  width: 100%;
+}
+
+.note-image-frame img {
   display: block;
   max-width: 100%;
   height: auto;
   border-radius: 0.5rem;
-  transition: opacity 150ms;
+  transition:
+    opacity 150ms,
+    filter 200ms;
 }
 
-.ProseMirror figure.note-image.ProseMirror-selectednode img {
+.ProseMirror figure.note-image[data-selected] img {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
@@ -346,7 +366,8 @@ html[data-editor-font='mono'] .ProseMirror {
   opacity: 0.6;
 }
 
-.note-image-status {
+.note-image-status,
+.note-image-size {
   position: absolute;
   bottom: 0.5rem;
   left: 0.5rem;
@@ -358,22 +379,72 @@ html[data-editor-font='mono'] .ProseMirror {
   pointer-events: none;
 }
 
-.note-image-status:empty {
-  display: none;
+.note-image-size {
+  left: auto;
+  right: 0.5rem;
 }
 
 .ProseMirror figure.note-image[data-status='failed'] .note-image-status {
   background: var(--color-destructive);
 }
 
+/* Spoiler: borrada até clicar. */
+.ProseMirror figure.note-image[data-spoiler] .note-image-frame {
+  overflow: hidden;
+  border-radius: 0.5rem;
+}
+
+.ProseMirror figure.note-image[data-spoiler] img {
+  filter: blur(28px) brightness(0.75);
+  transform: scale(1.08);
+}
+
+.note-image-spoiler {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: transparent;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+  cursor: pointer;
+}
+
+/* Alças para arrastar a largura (só com a imagem selecionada). */
+.note-image-handle {
+  position: absolute;
+  top: 50%;
+  width: 0.5rem;
+  height: 3rem;
+  max-height: 60%;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-background);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.note-image-handle[data-side='left'] {
+  left: -0.25rem;
+}
+
+.note-image-handle[data-side='right'] {
+  right: -0.25rem;
+}
+
 /* Imagem que não carregou (ex.: ainda sendo enviada de outro aparelho). */
-.ProseMirror figure.note-image[data-broken='true'] img {
+.ProseMirror figure.note-image[data-broken] img {
   visibility: hidden;
   min-width: 14rem;
   min-height: 6rem;
 }
 
-.ProseMirror figure.note-image[data-broken='true']::after {
+.ProseMirror figure.note-image[data-broken] .note-image-frame::after {
   content: 'Imagem indisponível no momento';
   position: absolute;
   inset: 0;
@@ -385,4 +456,50 @@ html[data-editor-font='mono'] .ProseMirror {
   background: var(--color-muted);
   font-size: 0.8rem;
   color: var(--color-muted-foreground);
+}
+
+/* ── Colunas (imagem | texto) ────────────────────────────────────────────── */
+.ProseMirror .note-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin: 1em 0;
+}
+
+.ProseMirror .note-columns:has(> .note-column:nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ProseMirror .note-column {
+  min-width: 0;
+  border-radius: 0.375rem;
+}
+
+.ProseMirror .note-column > :first-child,
+.ProseMirror .note-column > :first-child figure.note-image {
+  margin-top: 0;
+}
+
+.ProseMirror .note-column > :last-child {
+  margin-bottom: 0;
+}
+
+/* Editando: contorno discreto para ver onde cada coluna começa e termina. */
+.ProseMirror[contenteditable='true'] .note-column {
+  outline: 1px dashed transparent;
+  outline-offset: 0.4rem;
+  transition: outline-color 150ms;
+}
+
+.ProseMirror[contenteditable='true'] .note-columns:hover > .note-column,
+.ProseMirror[contenteditable='true'] .note-column:focus-within {
+  outline-color: var(--color-border);
+}
+
+/* Celular: uma coluna embaixo da outra. */
+@media (max-width: 640px) {
+  .ProseMirror .note-columns,
+  .ProseMirror .note-columns:has(> .note-column:nth-child(3)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -21,7 +21,8 @@
 ## ✨ Funcionalidades
 
 - ✏️ **Editor rico (TipTap)** — títulos, listas, checklists, citações, código, destaque (callout), links e alinhamento. O título é a primeira linha da nota.
-- 🖼️ **Imagens nas notas** — colar (`Ctrl V`), arrastar ou pelo botão da barra. Fotos grandes são reduzidas antes de enviar; sem internet a imagem aparece na hora e é enviada quando a conexão voltar.
+- 🖼️ **Imagens nas notas** — colar (`Ctrl V`), arrastar ou pelo botão da barra. Fotos grandes são reduzidas antes de enviar; sem internet a imagem aparece na hora e é enviada quando a conexão voltar. Clicando na imagem: no canto ou no meio, tamanho (P/M/G/inteira ou arrastando a borda), spoiler (borrada até clicar) e "texto ao lado".
+- ▥ **Colunas** como no Notion — imagem de um lado e texto do outro (ou 2–3 colunas de texto), com a nota continuando normal embaixo; no celular as colunas ficam uma embaixo da outra.
 - 📴 **Offline-first** — tudo fica no aparelho (IndexedDB). Sem rede, você continua escrevendo; a fila sincroniza quando a conexão volta, mesmo depois de fechar a aba.
 - 🔀 **Edição em vários dispositivos** — se duas sessões editam a mesma nota ao mesmo tempo, nada se perde: a sua versão vira uma cópia "(conflito)".
 - 📁 **Pastas** — com cor, reordenáveis; arraste uma nota para uma pasta para movê-la.

@@ -9,6 +9,7 @@ import {
   AlignRight,
   Bold,
   Code,
+  Columns2,
   Highlighter,
   ImagePlus,
   Italic,
@@ -26,6 +27,7 @@ import {
 
 import { ACCEPTED_IMAGE_TYPES } from '@/features/images/constants'
 import { insertImages } from '@/features/images/editor'
+import { insertColumns, isInColumns, unwrapColumns } from '../extensions/columns'
 import { getButtonClass, getStatelessButtonClass } from '../styles'
 import LinkPopover from './LinkPopover'
 
@@ -105,6 +107,7 @@ export default function ToolBar({ editor }: ToolBarProps) {
             : e.isActive('heading', { level: 3 })
               ? 'h3'
               : 'paragraph',
+        inColumns: isInColumns(e),
         canUndo: e.can().undo(),
         canRedo: e.can().redo(),
       }
@@ -195,6 +198,16 @@ export default function ToolBar({ editor }: ToolBarProps) {
       ))}
 
       <ImageButton editor={editor} />
+      <button
+        type="button"
+        title={state.inColumns ? 'Desfazer colunas' : 'Colunas (ex.: imagem de um lado, texto do outro)'}
+        aria-label={state.inColumns ? 'Desfazer colunas' : 'Inserir colunas'}
+        aria-pressed={state.inColumns}
+        onClick={() => (state.inColumns ? unwrapColumns(editor) : insertColumns(editor))}
+        className={getButtonClass(state.inColumns)}
+      >
+        <Columns2 size={16} />
+      </button>
 
       <Divider />
 
