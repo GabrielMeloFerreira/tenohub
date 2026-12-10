@@ -21,6 +21,7 @@
 ## ✨ Funcionalidades
 
 - ✏️ **Editor rico (TipTap)** — títulos, listas, checklists, citações, código, destaque (callout), links e alinhamento. O título é a primeira linha da nota.
+- 🖼️ **Imagens nas notas** — colar (`Ctrl V`), arrastar ou pelo botão da barra. Fotos grandes são reduzidas antes de enviar; sem internet a imagem aparece na hora e é enviada quando a conexão voltar.
 - 📴 **Offline-first** — tudo fica no aparelho (IndexedDB). Sem rede, você continua escrevendo; a fila sincroniza quando a conexão volta, mesmo depois de fechar a aba.
 - 🔀 **Edição em vários dispositivos** — se duas sessões editam a mesma nota ao mesmo tempo, nada se perde: a sua versão vira uma cópia "(conflito)".
 - 📁 **Pastas** — com cor, reordenáveis; arraste uma nota para uma pasta para movê-la.
@@ -94,6 +95,18 @@ Acesse [http://localhost:3000](http://localhost:3000).
 - **Authentication › URL Configuration**: em *Site URL* coloque a URL do site e, em *Redirect URLs*, adicione `https://SEU-SITE/auth/callback` (e `http://localhost:3000/auth/callback` para desenvolvimento). Os links de e-mail e o login com Google só voltam para endereços dessa lista.
 - **Authentication › Providers › Google** (opcional) para o botão "Continuar com Google".
 - Com *Confirm email* ligado, o cadastro pede para confirmar o e-mail antes do primeiro login.
+
+### Imagens (Supabase Storage)
+
+As imagens ficam no **Supabase Storage**, num bucket privado `note-images`, em `<id do usuário>/<id da imagem>`. A migration `0007_note_images_storage` cria o bucket (até 10 MB por arquivo; PNG, JPG, GIF e WebP) e as regras: cada usuário só lê, envia e apaga na própria pasta.
+
+- **Envio**: direto do navegador para o Storage (`src/features/images/upload.ts`), com fila no IndexedDB para funcionar offline.
+- **Exibição**: a nota guarda `/api/images/<id>`, um endereço que não expira; a rota confere o usuário e redireciona para uma URL assinada de 1 hora.
+- **Limpeza**: excluir uma nota de vez (ou esvaziar a lixeira) apaga do Storage as imagens que nenhuma outra nota usa.
+
+Se o `db:migrate` avisar que não tem permissão para configurar o Storage, crie pelo painel: **Storage › New bucket** `note-images` (privado, 10 MB, tipos `image/png, image/jpeg, image/gif, image/webp`) e rode no **SQL Editor** as três `CREATE POLICY` da migration `0007`.
+
+Por que o Supabase Storage: o app já usa o Supabase para login e banco (as mesmas regras de acesso valem para os arquivos) e o plano Pro inclui 100 GB. Se o tráfego de imagens crescer muito, o Cloudflare R2 (sem custo de transferência) é a alternativa; como ambos seguem o padrão S3, a troca fica concentrada em `upload.ts` e `server/storage.ts`.
 
 ### Instalar como app (PWA)
 

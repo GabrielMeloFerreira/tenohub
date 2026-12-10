@@ -4,6 +4,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
 import { Pin, Star } from 'lucide-react'
 
+import { collectImageIds } from '@/features/images/constants'
 import { cn } from '@/lib/utils'
 import type { Note } from '../types'
 import { formatRelativePast, previewFromDoc } from '../utils'
@@ -37,7 +38,13 @@ function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true }:
     })
   }, [note.id, draggableCard])
 
-  const preview = useMemo(() => previewFromDoc(note.content), [note.content])
+  const preview = useMemo(() => {
+    const text = previewFromDoc(note.content)
+    if (text) return text
+    // Nota só com imagens não é "vazia".
+    const images = collectImageIds(note.content).length
+    return images ? (images === 1 ? '1 imagem' : `${images} imagens`) : ''
+  }, [note.content])
 
   return (
     <button

@@ -1,5 +1,6 @@
 'use client'
 
+import { useRef } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import {
   AlignCenter,
@@ -9,6 +10,7 @@ import {
   Bold,
   Code,
   Highlighter,
+  ImagePlus,
   Italic,
   Lightbulb,
   List,
@@ -22,6 +24,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
+import { ACCEPTED_IMAGE_TYPES } from '@/features/images/constants'
+import { insertImages } from '@/features/images/editor'
 import { getButtonClass, getStatelessButtonClass } from '../styles'
 import LinkPopover from './LinkPopover'
 
@@ -190,6 +194,8 @@ export default function ToolBar({ editor }: ToolBarProps) {
         </button>
       ))}
 
+      <ImageButton editor={editor} />
+
       <Divider />
 
       {aligns.map(({ value, title, icon: Icon }) => (
@@ -206,5 +212,35 @@ export default function ToolBar({ editor }: ToolBarProps) {
         </button>
       ))}
     </div>
+  )
+}
+
+/** Botão "Imagem": abre o seletor de arquivos (no celular, galeria ou câmera). */
+function ImageButton({ editor }: { editor: Editor }) {
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <button
+        type="button"
+        title="Imagem (também dá para colar ou arrastar)"
+        aria-label="Inserir imagem"
+        onClick={() => input.current?.click()}
+        className={getStatelessButtonClass()}
+      >
+        <ImagePlus size={16} />
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept={ACCEPTED_IMAGE_TYPES.join(',')}
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? [])
+          e.target.value = ''
+          if (files.length > 0) insertImages(editor, files)
+        }}
+      />
+    </>
   )
 }

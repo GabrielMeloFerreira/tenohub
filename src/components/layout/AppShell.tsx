@@ -30,6 +30,7 @@ import CommandPalette, { type Command } from '@/features/command/CommandPalette'
 import FocusPanel, { useFocusSession } from '@/features/focus/FocusPanel'
 import { startFocus, stopFocus } from '@/features/focus/store'
 import { saveAppearance } from '@/features/appearance/store'
+import { resumePendingUploads } from '@/features/images/upload'
 import { themeById } from '@/features/appearance/catalog'
 import { parseQuickTask } from '@/features/tasks/quick-add'
 import { useInstallState } from '@/features/pwa/InstallCard'
@@ -299,6 +300,8 @@ export default function AppShell({
   useEffect(() => {
     const stored = readStoredTaskView()
     useUiStore.setState({ ...(stored ? { taskView: stored } : {}), ...readStoredNoteLayout() })
+    // Imagens que ficaram sem enviar (aba fechada, sem rede): tenta de novo.
+    void resumePendingUploads()
   }, [])
 
   const toggleNoteList = useCallback(

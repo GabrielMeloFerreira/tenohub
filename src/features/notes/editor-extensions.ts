@@ -4,6 +4,7 @@ import Highlight from '@tiptap/extension-highlight'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 
+import { ImageDropPaste, NoteImage } from '@/features/images/editor'
 import { AlwaysPlaceholder } from './extensions/always-placeholder'
 import { Callout } from './extensions/callout'
 import { SelectionHighlight } from './extensions/selection-highlight'
@@ -25,6 +26,8 @@ export const editorExtensions = [
   TaskList,
   TaskItem.configure({ nested: true }),
   Callout,
+  NoteImage,
+  ImageDropPaste,
   SelectionHighlight,
   AlwaysPlaceholder,
 ]

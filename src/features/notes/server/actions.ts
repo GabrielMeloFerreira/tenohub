@@ -3,6 +3,7 @@
 import { and, eq, isNotNull, sql } from 'drizzle-orm'
 import type { JSONContent } from '@tiptap/react'
 
+import { imageIdsIn, removeUnusedImages } from '@/features/images/server/storage'
 import { fail, ok, parseInput, type ActionFailure, type ActionResult } from '@/lib/action-result'
 import { deepEqual } from '@/lib/deep-equal'
 import { requireUser } from '@/server/auth'
@@ -178,17 +179,24 @@ export async function deleteNoteForever(input: NoteIdInput): Promise<ActionResul
   const parsed = parseInput(noteIdSchema, input)
   if (!parsed.success) return parsed.failure
 
-  await db
+  const deleted = await db
     .delete(notes)
     .where(
       and(eq(notes.id, parsed.data.id), eq(notes.userId, user.id), isNotNull(notes.deletedAt))
     )
+    .returning({ content: notes.content })
+  // As imagens da nota saem do Storage junto (se nenhuma outra nota as usa).
+  await removeUnusedImages(user.id, imageIdsIn(deleted.map((r) => r.content)))
   return ok()
 }
 
 export async function emptyTrash(): Promise<ActionResult> {
   const user = await requireUser()
-  await db.delete(notes).where(and(eq(notes.userId, user.id), isNotNull(notes.deletedAt)))
+  const deleted = await db
+    .delete(notes)
+    .where(and(eq(notes.userId, user.id), isNotNull(notes.deletedAt)))
+    .returning({ content: notes.content })
+  await removeUnusedImages(user.id, imageIdsIn(deleted.map((r) => r.content)))
   return ok()
 }
 

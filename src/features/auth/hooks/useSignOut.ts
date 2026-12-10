@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { clearRecentWrites } from '@/lib/pending-writes'
+import { clearPendingUploads, waitForUploads } from '@/features/images/upload'
 import { saveQueue } from '@/features/notes/sync/save-queue'
 import { clearOfflineShell } from '@/features/pwa/install'
 import { clearPersistedCache } from '@/lib/idb-persister'
@@ -37,7 +38,9 @@ export function useSignOut() {
     setPending(true)
     saveQueue.flushAll()
 
-    const idle = await waitForIdle(qc, 4000)
+    // Escritas e imagens em paralelo: o tempo de espera não soma.
+    const [writesIdle, uploadsIdle] = await Promise.all([waitForIdle(qc, 4000), waitForUploads(4000)])
+    const idle = writesIdle && uploadsIdle
     if (
       !idle &&
       !window.confirm(
@@ -51,6 +54,7 @@ export function useSignOut() {
     saveQueue.clear()
     qc.getMutationCache().clear()
     await clearPersistedCache()
+    await clearPendingUploads()
     await clearOfflineShell()
     try {
       localStorage.removeItem('tenohub-focus')
