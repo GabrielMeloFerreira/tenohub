@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useActionState } from 'react'
 
+import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from '../schema'
 import { login, signInWithGoogle, signup, type AuthState } from '../server/actions'
 import { Notice, authInputClass, type NoticeData } from './form'
 import GoogleIcon from './GoogleIcon'
@@ -16,14 +17,14 @@ const copy = {
   login: {
     title: 'Entrar no Tenohub',
     submit: 'Entrar',
-    switchText: 'Nao tem conta?',
+    switchText: 'Não tem conta?',
     switchHref: '/signup',
     switchLink: 'Criar conta',
   },
   signup: {
     title: 'Criar conta',
     submit: 'Criar conta',
-    switchText: 'Ja tem conta?',
+    switchText: 'Já tem conta?',
     switchHref: '/login',
     switchLink: 'Entrar',
   },
@@ -70,7 +71,7 @@ export default function AuthForm({ mode, notice = null }: AuthFormProps) {
           name="password"
           type="password"
           required
-          minLength={isSignup ? 6 : undefined}
+          minLength={isSignup ? PASSWORD_MIN_LENGTH : undefined}
           autoComplete={isSignup ? 'new-password' : 'current-password'}
           placeholder="Senha"
           className={authInputClass}
@@ -86,9 +87,7 @@ export default function AuthForm({ mode, notice = null }: AuthFormProps) {
               placeholder="Confirmar senha"
               className={authInputClass}
             />
-            <p className="text-xs text-muted-foreground">
-              Minimo 6 caracteres e ao menos um caractere especial.
-            </p>
+            <p className="text-xs text-muted-foreground">{PASSWORD_HINT}</p>
           </>
         )}
 

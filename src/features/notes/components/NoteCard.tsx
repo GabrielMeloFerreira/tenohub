@@ -1,25 +1,33 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
+import { Pin, Star } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { Note } from '../types'
-import { previewFromDoc } from '../utils'
+import { formatRelativePast, previewFromDoc } from '../utils'
 
 interface NoteCardProps {
   note: Note
   isSelected: boolean
   onSelect: (id: string) => void
+  /** Trecho alternativo (ex.: resultado de busca com o termo destacado). */
+  snippet?: React.ReactNode
+  draggableCard?: boolean
 }
 
-export default function NoteCard({ note, isSelected, onSelect }: NoteCardProps) {
+/**
+ * Card da lista. `memo`: ao digitar, só o card da nota editada re-renderiza — as outras
+ * notas mantêm a mesma referência no cache.
+ */
+function NoteCard({ note, isSelected, onSelect, snippet, draggableCard = true }: NoteCardProps) {
   const ref = useRef<HTMLButtonElement | null>(null)
   const [dragging, setDragging] = useState(false)
 
   useEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || !draggableCard) return
 
     return draggable({
       element: el,
@@ -27,32 +35,44 @@ export default function NoteCard({ note, isSelected, onSelect }: NoteCardProps) 
       onDragStart: () => setDragging(true),
       onDrop: () => setDragging(false),
     })
-  }, [note.id])
+  }, [note.id, draggableCard])
 
-  const preview = previewFromDoc(note.content)
+  const preview = useMemo(() => previewFromDoc(note.content), [note.content])
 
   return (
     <button
       ref={ref}
       type="button"
       onClick={() => onSelect(note.id)}
+      aria-current={isSelected ? 'true' : undefined}
       className={cn(
         'flex w-full flex-col gap-1 rounded-[10px] border border-transparent bg-card p-3 text-left transition-colors hover:bg-muted',
         isSelected && 'border-primary bg-muted',
         dragging && 'opacity-50'
       )}
     >
-      <span
-        className={cn(
-          'truncate text-sm font-medium',
-          note.title ? 'text-foreground' : 'italic text-muted-foreground'
+      <span className="flex min-w-0 items-center gap-1.5">
+        {note.isPinned && (
+          <Pin size={12} aria-label="Fixada" className="shrink-0 fill-current text-primary" />
         )}
-      >
-        {note.title || 'Sem título'}
+        <span
+          className={cn(
+            'min-w-0 flex-1 truncate text-sm font-medium',
+            note.title ? 'text-foreground' : 'italic text-muted-foreground'
+          )}
+        >
+          {note.title || 'Sem título'}
+        </span>
+        {note.isFavorite && (
+          <Star size={12} aria-label="Favorita" className="shrink-0 fill-current text-amber-400" />
+        )}
       </span>
       <span className="line-clamp-2 text-xs text-muted-foreground">
-        {preview || 'Nota vazia'}
+        {snippet ?? (preview || 'Nota vazia')}
       </span>
+      <span className="text-[11px] text-muted-foreground/70">{formatRelativePast(note.updatedAt)}</span>
     </button>
   )
 }
+
+export default memo(NoteCard)

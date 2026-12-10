@@ -25,3 +25,14 @@ export const folderColorClass: Record<string, string> = {
 export function colorClass(color: string): string {
   return folderColorClass[color] ?? folderColorClass.gray
 }
+
+export const folderColorLabel: Record<FolderColor, string> = {
+  gray: 'Cinza',
+  red: 'Vermelho',
+  orange: 'Laranja',
+  amber: 'Âmbar',
+  green: 'Verde',
+  blue: 'Azul',
+  violet: 'Violeta',
+  pink: 'Rosa',
+}

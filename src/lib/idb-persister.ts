@@ -6,8 +6,8 @@ import superjson from 'superjson'
  * Persister do cache do TanStack Query em IndexedDB.
  *
  * - idb-keyval (get/set/del) adaptado para a interface AsyncStorage (getItem/...).
- * - superjson na serializacao: o default do persister e JSON, que transforma Date em
- *   string. As notas tem createdAt/updatedAt como Date; superjson preserva o tipo.
+ * - superjson na serialização: o default do persister é JSON, que transforma Date em
+ *   string. As notas têm createdAt/updatedAt como Date; superjson preserva o tipo.
  */
 const KEY = 'tenohub-query-cache'
 
@@ -22,4 +22,9 @@ export function createIdbPersister() {
     serialize: superjson.stringify,
     deserialize: superjson.parse,
   })
+}
+
+/** Apaga o cache salvo no navegador (logout). */
+export function clearPersistedCache() {
+  return del(KEY)
 }

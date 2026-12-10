@@ -1,7 +1,19 @@
 'use client'
 
-import { Bell, MoreHorizontal, Share2, Star } from 'lucide-react'
+import {
+  ArrowLeft,
+  Bell,
+  Maximize2,
+  Minimize2,
+  MoreHorizontal,
+  Pin,
+  PinOff,
+  Share2,
+  Star,
+  Trash2,
+} from 'lucide-react'
 
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import FolderPicker from '@/features/folders/components/FolderPicker'
 import type { FolderWithCount } from '@/features/folders/types'
 import { cn } from '@/lib/utils'
@@ -12,8 +24,14 @@ interface NoteTopBarProps {
   folders: FolderWithCount[]
   folderId: string | null
   isFavorite: boolean
+  isPinned: boolean
+  focusMode: boolean
   onMove: (folderId: string | null) => void
   onToggleFavorite: () => void
+  onTogglePinned: () => void
+  onTrash: () => void
+  onToggleFocusMode: () => void
+  onBack?: () => void
 }
 
 export default function NoteTopBar({
@@ -21,8 +39,14 @@ export default function NoteTopBar({
   folders,
   folderId,
   isFavorite,
+  isPinned,
+  focusMode,
   onMove,
   onToggleFavorite,
+  onTogglePinned,
+  onTrash,
+  onToggleFocusMode,
+  onBack,
 }: NoteTopBarProps) {
   const displayTitle = title.trim() || 'Sem título'
 
@@ -32,6 +56,16 @@ export default function NoteTopBar({
         aria-label="Local da nota"
         className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"
       >
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Voltar para a lista"
+            className={cn(getStatelessButtonClass(), 'md:hidden')}
+          >
+            <ArrowLeft size={16} />
+          </button>
+        )}
         <FolderPicker folders={folders} value={folderId} onChange={onMove} variant="breadcrumb" />
         <span aria-hidden="true" className="shrink-0 text-muted-foreground/60">
           ›
@@ -44,15 +78,18 @@ export default function NoteTopBar({
       <div className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
-          title="Notificações (em breve)"
+          title="Lembretes (em breve)"
+          aria-label="Lembretes (em breve)"
           disabled
-          className={getStatelessButtonClass()}
+          className={cn(getStatelessButtonClass(), 'hidden sm:inline-flex')}
         >
           <Bell size={16} />
         </button>
         <button
           type="button"
           title={isFavorite ? 'Remover dos favoritos' : 'Favoritar'}
+          aria-label={isFavorite ? 'Remover dos favoritos' : 'Favoritar'}
+          aria-pressed={isFavorite}
           onClick={onToggleFavorite}
           className={cn(
             getStatelessButtonClass(),
@@ -61,20 +98,38 @@ export default function NoteTopBar({
         >
           <Star size={16} className={isFavorite ? 'fill-current' : undefined} />
         </button>
-        <button
-          type="button"
-          title="Mais opções (em breve)"
-          disabled
-          className={getStatelessButtonClass()}
-        >
-          <MoreHorizontal size={16} />
-        </button>
+
+        <Menu>
+          <MenuTrigger
+            title="Mais opções"
+            aria-label="Mais opções"
+            className={getStatelessButtonClass()}
+          >
+            <MoreHorizontal size={16} />
+          </MenuTrigger>
+          <MenuContent>
+            <MenuItem onClick={onTogglePinned}>
+              {isPinned ? <PinOff /> : <Pin />}
+              {isPinned ? 'Desafixar do topo' : 'Fixar no topo'}
+            </MenuItem>
+            <MenuItem onClick={onToggleFocusMode}>
+              {focusMode ? <Minimize2 /> : <Maximize2 />}
+              {focusMode ? 'Sair do modo foco' : 'Modo foco'}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem destructive onClick={onTrash}>
+              <Trash2 />
+              Mover para a lixeira
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+
         <button
           type="button"
           title="Compartilhar (em breve)"
           disabled
           className={cn(
-            'ml-1 inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1',
+            'ml-1 hidden items-center gap-1.5 rounded-md border border-border px-2.5 py-1 sm:inline-flex',
             'text-xs font-medium text-muted-foreground',
             'opacity-60'
           )}

@@ -11,7 +11,7 @@ import postgres from 'postgres'
 import { drizzle } from 'drizzle-orm/postgres-js'
 
 import { notes } from '../src/server/db/schema'
-import { docFromText } from '../src/features/notes/utils'
+import { countWords, docFromTitleAndText, extractPlainText } from '../src/features/notes/utils'
 import { newId } from '../src/lib/id'
 
 config({ path: '.env.local' })
@@ -46,14 +46,16 @@ async function main() {
 
   await db.insert(notes).values(
     samples.map((s) => {
-      const content = docFromText(s.text)
+      // O título é a primeira linha do documento (como o editor salva).
+      const content = docFromTitleAndText(s.title, s.text)
+      const plainText = extractPlainText(content)
       return {
         id: newId(),
         userId,
         title: s.title,
         content,
-        plainText: s.text,
-        wordCount: s.text.split(/\s+/).filter(Boolean).length,
+        plainText,
+        wordCount: countWords(plainText),
       }
     })
   )

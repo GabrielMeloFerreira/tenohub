@@ -5,10 +5,11 @@ import type { Editor } from '@tiptap/react'
 import { Link as LinkIcon } from 'lucide-react'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { normalizeUrl } from '../link'
 import { getButtonClass } from '../styles'
 import { selectionHighlightKey } from '../extensions/selection-highlight'
 
-export default function LinkPopover({ editor }: { editor: Editor }) {
+export default function LinkPopover({ editor, isActive }: { editor: Editor; isActive: boolean }) {
   const [open, setOpen] = useState(false)
   const [url, setUrl] = useState('')
   const anchorRect = useRef<DOMRect | null>(null)
@@ -41,14 +42,14 @@ export default function LinkPopover({ editor }: { editor: Editor }) {
   }
 
   function apply() {
-    const value = url.trim()
-    if (value) editor.chain().focus().setLink({ href: value }).run()
+    const value = normalizeUrl(url)
+    if (value) editor.chain().focus().extendMarkRange('link').setLink({ href: value }).run()
     else editor.chain().focus().unsetLink().run()
     handleOpenChange(false)
   }
 
   function remove() {
-    editor.chain().focus().unsetLink().run()
+    editor.chain().focus().extendMarkRange('link').unsetLink().run()
     handleOpenChange(false)
   }
 
@@ -57,7 +58,9 @@ export default function LinkPopover({ editor }: { editor: Editor }) {
       <PopoverTrigger
         type="button"
         title="Link"
-        className={getButtonClass(editor.isActive('link'))}
+        aria-label="Link"
+        aria-pressed={isActive}
+        className={getButtonClass(isActive)}
       >
         <LinkIcon size={16} />
       </PopoverTrigger>
@@ -71,9 +74,10 @@ export default function LinkPopover({ editor }: { editor: Editor }) {
         >
           <input
             autoFocus
+            aria-label="Endereço do link"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://..."
+            placeholder="https://… ou exemplo.com"
             className="rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring"
           />
           <div className="flex items-center justify-between gap-2">

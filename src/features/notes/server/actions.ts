@@ -1,110 +1,194 @@
 'use server'
 
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNotNull, sql } from 'drizzle-orm'
 import type { JSONContent } from '@tiptap/react'
 
+import { fail, ok, parseInput, type ActionFailure, type ActionResult } from '@/lib/action-result'
+import { deepEqual } from '@/lib/deep-equal'
+import { requireUser } from '@/server/auth'
 import { db } from '@/server/db'
 import { notes } from '@/server/db/schema'
-import { requireUser } from '@/server/auth'
-import { countWords, extractPlainText } from '../utils'
 import type { Note } from '../types'
+import { countWords, extractPlainText, titleFromDoc } from '../utils'
+import { folderBelongsTo, getNoteForUser } from './queries'
 import {
   createNoteSchema,
   moveNoteSchema,
   noteIdSchema,
-  updateNoteSchema,
+  setNoteFlagsSchema,
+  updateNoteContentSchema,
   type CreateNoteInput,
   type MoveNoteInput,
-  type UpdateNoteInput,
+  type NoteIdInput,
+  type SetNoteFlagsInput,
+  type UpdateNoteContentInput,
 } from './schema'
 
-// Deriva os campos de busca a partir do documento, no servidor, na hora de salvar.
-function searchFields(content: JSONContent) {
+/*
+ * Escritas de notas. Todas autenticam (requireUser) e filtram por userId: o id vem do
+ * cliente e nunca é confiável sozinho.
+ *
+ * Atenção: toda função exportada de um arquivo 'use server' vira um endpoint público.
+ * Helpers que recebem userId ficam em queries.ts (server-only), nunca aqui.
+ */
+
+// Título e campos de busca são derivados do documento, no servidor, ao salvar.
+function derivedFields(content: JSONContent) {
   const plainText = extractPlainText(content)
-  return { plainText, wordCount: countWords(plainText) }
+  return { title: titleFromDoc(content), plainText, wordCount: countWords(plainText) }
 }
 
-/** Listagem chamável do cliente — é o queryFn do TanStack Query (refetch, offline). */
-export async function listNotes(): Promise<Note[]> {
-  const user = await requireUser()
-  return db
-    .select()
-    .from(notes)
-    .where(and(eq(notes.userId, user.id), isNull(notes.deletedAt)))
-    .orderBy(desc(notes.updatedAt))
-}
+const NOTE_NOT_FOUND = 'Nota não encontrada.'
 
-export async function createNote(input: CreateNoteInput) {
+export async function createNote(input: CreateNoteInput): Promise<ActionResult> {
   const user = await requireUser()
-  const data = createNoteSchema.parse(input)
+  const parsed = parseInput(createNoteSchema, input)
+  if (!parsed.success) return parsed.failure
+  const { id, content, folderId } = parsed.data
 
-  // Upsert por id (idempotente). O id vem do cliente, então um retry da fila offline
-  // reenvia o mesmo createNote sem duplicar a nota. Ver docs/plans/03-sync-offline.md.
+  // Pasta inválida (ex.: excluída em outro dispositivo enquanto esta nota era criada
+  // offline) não impede a criação: a nota fica sem pasta em vez de se perder.
+  const safeFolderId = folderId && (await folderBelongsTo(user.id, folderId)) ? folderId : null
+
+  // Insert idempotente: o id vem do cliente, então um retry da fila offline reenvia o
+  // mesmo createNote. DO NOTHING (e não DO UPDATE) porque um retry atrasado não pode
+  // sobrescrever edições feitas depois, nem a nota de outra pessoa.
   await db
     .insert(notes)
-    .values({
-      id: data.id,
-      userId: user.id,
-      title: data.title,
-      content: data.content,
-      ...searchFields(data.content),
-    })
-    .onConflictDoUpdate({
-      target: notes.id,
-      set: {
-        title: data.title,
-        content: data.content,
-        ...searchFields(data.content),
-      },
-    })
+    .values({ id, userId: user.id, folderId: safeFolderId, content, ...derivedFields(content) })
+    .onConflictDoNothing({ target: notes.id })
+
+  return ok()
 }
 
-export async function updateNote(input: UpdateNoteInput) {
-  const user = await requireUser()
-  const data = updateNoteSchema.parse(input)
+export type UpdateNoteContentResult =
+  | ActionResult<{ version: number; updatedAt: Date }>
+  | (ActionFailure & { code: 'conflict'; current: Note })
 
-  const patch: Partial<typeof notes.$inferInsert> = { updatedAt: new Date() }
-  if (data.title !== undefined) patch.title = data.title
-  if (data.content !== undefined) {
-    patch.content = data.content
-    Object.assign(patch, searchFields(data.content))
+/**
+ * Salva o conteúdo só se a nota ainda estiver na versão em que a edição se baseou.
+ * Se outra sessão salvou antes, devolve `conflict` com a versão atual para o cliente
+ * decidir (ele guarda a versão local como cópia, sem perder nada).
+ */
+export async function updateNoteContent(
+  input: UpdateNoteContentInput
+): Promise<UpdateNoteContentResult> {
+  const user = await requireUser()
+  const parsed = parseInput(updateNoteContentSchema, input)
+  if (!parsed.success) return parsed.failure
+  const { id, baseVersion, content } = parsed.data
+
+  const [saved] = await db
+    .update(notes)
+    .set({
+      content,
+      ...derivedFields(content),
+      version: sql`${notes.version} + 1`,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(notes.id, id), eq(notes.userId, user.id), eq(notes.version, baseVersion)))
+    .returning({ version: notes.version, updatedAt: notes.updatedAt })
+
+  if (saved) return ok(saved)
+
+  const current = await getNoteForUser(user.id, id)
+  if (!current) return fail('not_found', NOTE_NOT_FOUND)
+
+  // Mesmo conteúdo já salvo (ex.: retry de um save que deu certo mas cuja resposta se
+  // perdeu): não é conflito, só adota a versão do servidor.
+  if (deepEqual(current.content, content)) {
+    return ok({ version: current.version, updatedAt: current.updatedAt })
   }
-  if (data.isFavorite !== undefined) patch.isFavorite = data.isFavorite
 
-  // O filtro por userId aqui não é redundância: garante que ninguém edite nota alheia
-  // forjando um id, mesmo que o RLS esteja desligado por engano.
-  await db
-    .update(notes)
-    .set(patch)
-    .where(and(eq(notes.id, data.id), eq(notes.userId, user.id)))
+  return {
+    ...fail('conflict', 'A nota foi alterada em outro dispositivo.'),
+    code: 'conflict',
+    current,
+  }
 }
 
-export async function moveNote(input: MoveNoteInput) {
+/** Favorito e fixada. Não mexem na versão: não são conteúdo e não geram conflito. */
+export async function setNoteFlags(input: SetNoteFlagsInput): Promise<ActionResult> {
   const user = await requireUser()
-  const data = moveNoteSchema.parse(input)
+  const parsed = parseInput(setNoteFlagsSchema, input)
+  if (!parsed.success) return parsed.failure
+  const { id, isFavorite, isPinned } = parsed.data
 
-  await db
+  const [row] = await db
     .update(notes)
-    .set({ folderId: data.folderId, updatedAt: new Date() })
-    .where(and(eq(notes.id, data.id), eq(notes.userId, user.id)))
-}
-
-export async function deleteNote(input: { id: string }) {
-  const user = await requireUser()
-  const { id } = noteIdSchema.parse(input)
-
-  await db
-    .update(notes)
-    .set({ deletedAt: new Date() })
+    .set({ isFavorite, isPinned })
     .where(and(eq(notes.id, id), eq(notes.userId, user.id)))
+    .returning({ id: notes.id })
+
+  return row ? ok() : fail('not_found', NOTE_NOT_FOUND)
 }
 
-export async function restoreNote(input: { id: string }) {
+export async function moveNote(input: MoveNoteInput): Promise<ActionResult> {
   const user = await requireUser()
-  const { id } = noteIdSchema.parse(input)
+  const parsed = parseInput(moveNoteSchema, input)
+  if (!parsed.success) return parsed.failure
+  const { id, folderId } = parsed.data
 
-  await db
+  // Sem esta checagem daria para colocar uma nota na pasta de outro usuário.
+  if (folderId && !(await folderBelongsTo(user.id, folderId))) {
+    return fail('not_found', 'Pasta não encontrada.')
+  }
+
+  const [row] = await db
+    .update(notes)
+    .set({ folderId })
+    .where(and(eq(notes.id, id), eq(notes.userId, user.id)))
+    .returning({ id: notes.id })
+
+  return row ? ok() : fail('not_found', NOTE_NOT_FOUND)
+}
+
+/** Move para a lixeira (soft delete). Idempotente. */
+export async function trashNote(input: NoteIdInput): Promise<ActionResult> {
+  const user = await requireUser()
+  const parsed = parseInput(noteIdSchema, input)
+  if (!parsed.success) return parsed.failure
+
+  const [row] = await db
+    .update(notes)
+    .set({ deletedAt: sql`coalesce(${notes.deletedAt}, now())` })
+    .where(and(eq(notes.id, parsed.data.id), eq(notes.userId, user.id)))
+    .returning({ id: notes.id })
+
+  return row ? ok() : fail('not_found', NOTE_NOT_FOUND)
+}
+
+export async function restoreNote(input: NoteIdInput): Promise<ActionResult> {
+  const user = await requireUser()
+  const parsed = parseInput(noteIdSchema, input)
+  if (!parsed.success) return parsed.failure
+
+  const [row] = await db
     .update(notes)
     .set({ deletedAt: null })
-    .where(and(eq(notes.id, id), eq(notes.userId, user.id)))
+    .where(and(eq(notes.id, parsed.data.id), eq(notes.userId, user.id)))
+    .returning({ id: notes.id })
+
+  return row ? ok() : fail('not_found', NOTE_NOT_FOUND)
 }
+
+/** Apaga de vez uma nota que já está na lixeira. Idempotente. */
+export async function deleteNoteForever(input: NoteIdInput): Promise<ActionResult> {
+  const user = await requireUser()
+  const parsed = parseInput(noteIdSchema, input)
+  if (!parsed.success) return parsed.failure
+
+  await db
+    .delete(notes)
+    .where(
+      and(eq(notes.id, parsed.data.id), eq(notes.userId, user.id), isNotNull(notes.deletedAt))
+    )
+  return ok()
+}
+
+export async function emptyTrash(): Promise<ActionResult> {
+  const user = await requireUser()
+  await db.delete(notes).where(and(eq(notes.userId, user.id), isNotNull(notes.deletedAt)))
+  return ok()
+}
+

@@ -3,15 +3,8 @@ import { z } from 'zod'
 export const tagNameSchema = z
   .string()
   .trim()
-  .min(1, 'Informe um nome.')
-  .max(40, 'Tag muito longa.')
-  .transform((s) => s.replace(/^#/, '').trim())
-  .refine((s) => s.length > 0, 'Informe um nome.')
-
-export const createTagSchema = z.object({
-  id: z.uuid(),
-  name: tagNameSchema,
-})
+  .transform((s) => s.replace(/^#+/, '').trim())
+  .pipe(z.string().min(1, 'Informe um nome.').max(40, 'Tag muito longa.'))
 
 export const addTagToNoteSchema = z.object({
   noteId: z.uuid(),
@@ -24,6 +17,14 @@ export const removeTagFromNoteSchema = z.object({
   tagId: z.uuid(),
 })
 
-export type CreateTagInput = z.infer<typeof createTagSchema>
-export type AddTagToNoteInput = z.infer<typeof addTagToNoteSchema>
-export type RemoveTagFromNoteInput = z.infer<typeof removeTagFromNoteSchema>
+export const renameTagSchema = z.object({
+  id: z.uuid(),
+  name: tagNameSchema,
+})
+
+export const tagIdSchema = z.object({ id: z.uuid() })
+
+export type AddTagToNoteInput = z.input<typeof addTagToNoteSchema>
+export type RemoveTagFromNoteInput = z.input<typeof removeTagFromNoteSchema>
+export type RenameTagInput = z.input<typeof renameTagSchema>
+export type TagIdInput = z.input<typeof tagIdSchema>

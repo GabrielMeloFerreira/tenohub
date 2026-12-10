@@ -1,5 +1,7 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Fraunces, Geist, Geist_Mono } from 'next/font/google'
+
+import { themeScript } from '@/lib/theme'
 import './globals.css'
 
 const geistSans = Geist({
@@ -23,13 +25,26 @@ export const metadata: Metadata = {
   description: 'Suas notas, organizadas e sincronizadas.',
 }
 
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#1a1917' },
+    { media: '(prefers-color-scheme: light)', color: '#fdfcfa' },
+  ],
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
   return (
-    <html lang="pt-BR" className="dark">
+    // suppressHydrationWarning: o script de tema muda a classe do <html> antes do React.
+    <html lang="pt-BR" className="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} antialiased overflow-hidden`}
       >

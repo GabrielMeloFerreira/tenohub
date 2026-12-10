@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tenohub
+          POSTGRES_PASSWORD: tenohub
+          POSTGRES_DB: tenohub_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tenohub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Banco descartável: os testes de integração apagam e recriam o schema.
+      TEST_DATABASE_URL: postgres://tenohub:tenohub@localhost:5432/tenohub_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Build
+        run: npm run build
+        env:
+          # O build não conecta em nada; só precisa que as variáveis existam.
+          DATABASE_URL: postgres://build:build@localhost:5432/build
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-placeholder
+          NEXT_TELEMETRY_DISABLED: 1

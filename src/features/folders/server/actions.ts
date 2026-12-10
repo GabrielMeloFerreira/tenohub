@@ -1,74 +1,91 @@
 'use server'
 
-import { and, count, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 
-import { db } from '@/server/db'
-import { folders, notes } from '@/server/db/schema'
+import { fail, ok, parseInput, type ActionResult } from '@/lib/action-result'
 import { requireUser } from '@/server/auth'
-import type { FolderWithCount } from '../types'
+import { db } from '@/server/db'
+import { folders } from '@/server/db/schema'
 import {
   createFolderSchema,
   folderIdSchema,
-  renameFolderSchema,
+  reorderFoldersSchema,
+  updateFolderSchema,
   type CreateFolderInput,
-  type RenameFolderInput,
+  type FolderIdInput,
+  type ReorderFoldersInput,
+  type UpdateFolderInput,
 } from './schema'
 
-export async function listFolders(): Promise<FolderWithCount[]> {
+const FOLDER_NOT_FOUND = 'Pasta não encontrada.'
+
+export async function createFolder(input: CreateFolderInput): Promise<ActionResult> {
   const user = await requireUser()
+  const parsed = parseInput(createFolderSchema, input)
+  if (!parsed.success) return parsed.failure
+  const { id, name, color } = parsed.data
 
-  return db
-    .select({
-      id: folders.id,
-      userId: folders.userId,
-      name: folders.name,
-      color: folders.color,
-      position: folders.position,
-      createdAt: folders.createdAt,
-      deletedAt: folders.deletedAt,
-      noteCount: sql<number>`count(${notes.id})`.mapWith(Number),
-    })
-    .from(folders)
-    .leftJoin(notes, and(eq(notes.folderId, folders.id), isNull(notes.deletedAt)))
-    .where(and(eq(folders.userId, user.id), isNull(folders.deletedAt)))
-    .groupBy(folders.id)
-    .orderBy(folders.createdAt)
-}
-
-export async function createFolder(input: CreateFolderInput) {
-  const user = await requireUser()
-  const data = createFolderSchema.parse(input)
-
-  const [{ value }] = await db
-    .select({ value: count() })
-    .from(folders)
-    .where(and(eq(folders.userId, user.id), isNull(folders.deletedAt)))
-
+  // Nova pasta vai para o fim da lista.
   await db
     .insert(folders)
     .values({
-      id: data.id,
+      id,
       userId: user.id,
-      name: data.name,
-      color: data.color,
-      position: value,
+      name,
+      color,
+      position: sql`(select coalesce(max(${folders.position}) + 1, 0) from ${folders} where ${folders.userId} = ${user.id})`,
     })
     .onConflictDoNothing({ target: folders.id })
+
+  return ok()
 }
 
-export async function renameFolder(input: RenameFolderInput) {
+export async function updateFolder(input: UpdateFolderInput): Promise<ActionResult> {
   const user = await requireUser()
-  const data = renameFolderSchema.parse(input)
+  const parsed = parseInput(updateFolderSchema, input)
+  if (!parsed.success) return parsed.failure
+  const { id, name, color } = parsed.data
 
+  const [row] = await db
+    .update(folders)
+    .set({ name, color })
+    .where(and(eq(folders.id, id), eq(folders.userId, user.id), isNull(folders.deletedAt)))
+    .returning({ id: folders.id })
+
+  return row ? ok() : fail('not_found', FOLDER_NOT_FOUND)
+}
+
+/** Grava a nova ordem: a posição de cada pasta é o índice dela em `ids`. */
+export async function reorderFolders(input: ReorderFoldersInput): Promise<ActionResult> {
+  const user = await requireUser()
+  const parsed = parseInput(reorderFoldersSchema, input)
+  if (!parsed.success) return parsed.failure
+  const { ids } = parsed.data
+  if (ids.length === 0) return ok()
+
+  const cases = sql.join(
+    ids.map((id, i) => sql`when ${id}::uuid then ${i}::integer`),
+    sql` `
+  )
   await db
     .update(folders)
-    .set({ name: data.name })
-    .where(and(eq(folders.id, data.id), eq(folders.userId, user.id)))
+    .set({ position: sql`case ${folders.id} ${cases} else ${folders.position} end` })
+    .where(and(eq(folders.userId, user.id), inArray(folders.id, ids)))
+
+  return ok()
 }
 
-export async function deleteFolder(input: { id: string }) {
+/**
+ * Exclui a pasta de vez. As notas dela não são apagadas: a FK `notes.folder_id` tem
+ * ON DELETE SET NULL, então elas voltam para "sem pasta" no mesmo comando.
+ */
+export async function deleteFolder(input: FolderIdInput): Promise<ActionResult> {
   const user = await requireUser()
-  const { id } = folderIdSchema.parse(input)
+  const parsed = parseInput(folderIdSchema, input)
+  if (!parsed.success) return parsed.failure
 
-  await db.delete(folders).where(and(eq(folders.id, id), eq(folders.userId, user.id)))
+  await db
+    .delete(folders)
+    .where(and(eq(folders.id, parsed.data.id), eq(folders.userId, user.id)))
+  return ok()
 }

@@ -2,14 +2,15 @@
 
 # 📝 Tenohub
 
-**A modern, minimalist note-taking app inspired by Notion**
+**Um app de notas moderno e minimalista, inspirado no Notion — que funciona offline**
 
 ![Next.js](https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=next.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white)
 ![TipTap](https://img.shields.io/badge/TipTap-6C63FF?style=for-the-badge)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)
 
-🚧 **Em desenvolvimento ativo** — novas funcionalidades sendo adicionadas semanalmente.
+🚧 **Em desenvolvimento ativo.**
 
 <!-- [🔗 Ver demo ao vivo](https://tenohub.vercel.app) -->
 
@@ -19,17 +20,25 @@
 
 ## ✨ Funcionalidades
 
-- 📋 **Sidebar de navegação** — alterne entre notas com um clique
-- ✏️ **Editor rico com TipTap** — experiência de edição fluida e moderna
-- 🧱 **Estrutura inspirada no Notion** — organização simples e poderosa
+- ✏️ **Editor rico (TipTap)** — títulos, listas, checklists, citações, código, destaque (callout), links e alinhamento. O título é a primeira linha da nota.
+- 📴 **Offline-first** — tudo fica no aparelho (IndexedDB). Sem rede, você continua escrevendo; a fila sincroniza quando a conexão volta, mesmo depois de fechar a aba.
+- 🔀 **Edição em vários dispositivos** — se duas sessões editam a mesma nota ao mesmo tempo, nada se perde: a sua versão vira uma cópia "(conflito)".
+- 📁 **Pastas** — com cor, reordenáveis; arraste uma nota para uma pasta para movê-la.
+- 🏷️ **Tags** — filtre por tag, renomeie e exclua pela barra lateral.
+- ⭐ **Favoritas e fixadas** — favoritas têm filtro próprio; fixadas ficam no topo.
+- 🔎 **Busca** (`Ctrl/⌘ K`) — instantânea, offline, ignora acentos e maiúsculas, aceita `#tag`.
+- 🗑️ **Lixeira** — restaurar, excluir de vez, esvaziar; "Desfazer" logo após excluir.
+- ✅ **Tarefas** com prazo (atrasadas, hoje, próximas, sem prazo, concluídas) e 📅 **calendário** mensal.
+- 🎯 **Modo foco**, 🌓 tema claro/escuro/sistema, 📱 layout para celular.
+- 🔐 **Login** com e-mail/senha ou Google, confirmação de e-mail e "esqueci minha senha" (Supabase Auth).
 
-### 🛣️ Roadmap
+### 🛣️ Próximos passos
 
-- [ ] Criação e exclusão de notas
-- [ ] Persistência de dados (banco de dados)
-- [ ] Autenticação de usuário
-- [ ] Organização por pastas/tags
-- [ ] Compartilhamento de notas
+- [ ] Compartilhar nota por link
+- [ ] Lembretes e notificações
+- [ ] Exportar notas (Markdown/PDF)
+- [ ] Planos e pagamento (a tabela `subscriptions` já existe)
+- [ ] Sync incremental (`?since=`) e busca no servidor quando o volume crescer
 
 ---
 
@@ -37,27 +46,108 @@
 
 | Tecnologia | Uso |
 |---|---|
-| Next.js 14 | Framework principal (App Router) |
+| Next.js 16 (App Router) + React 19 | Framework, Server Actions, rotas de API |
 | TypeScript | Tipagem estática |
-| TipTap | Editor de texto rico |
-| Tailwind CSS | Estilização |
+| Supabase | Autenticação e Postgres |
+| Drizzle ORM + drizzle-kit | Acesso ao banco e migrations |
+| TanStack Query (+ persistência em IndexedDB) | Cache, escrita otimista e fila offline |
+| TipTap 3 | Editor de texto rico |
+| Tailwind CSS 4 + shadcn/ui (Base UI) | Estilização e componentes |
+| Zustand | Estado de interface |
+| Zod | Validação de entrada |
+| Vitest | Testes unitários e de integração |
 
 ---
 
 ## 🚀 Rodando localmente
 
+Pré-requisitos: **Node 22** e um projeto no [Supabase](https://supabase.com).
+
 ```bash
-# Clone o repositório
 git clone https://github.com/GabrielMeloFerreira/tenohub.git
-
-# Instale as dependências
+cd tenohub
 npm install
-
-# Rode o servidor de desenvolvimento
+cp .env.example .env.local   # preencha as variáveis (ver abaixo)
+npm run db:migrate           # cria as tabelas no Supabase
 npm run dev
 ```
 
-Acesse [http://localhost:3000](http://localhost:3000) no seu navegador.
+Acesse [http://localhost:3000](http://localhost:3000).
+
+### Variáveis de ambiente (`.env.local`)
+
+| Variável | Onde achar |
+|---|---|
+| `DATABASE_URL` | Supabase › Project Settings › Database › *Transaction pooler* (porta 6543) |
+| `DIRECT_URL` | Mesma tela, *Direct connection* (porta 5432) — usada só pelas migrations |
+| `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Project Settings › API |
+| `NEXT_PUBLIC_SITE_URL` | URL pública do site (produção). Vazia em desenvolvimento |
+
+### Configuração do Supabase
+
+- **Authentication › URL Configuration**: em *Site URL* coloque a URL do site e, em *Redirect URLs*, adicione `https://SEU-SITE/auth/callback` (e `http://localhost:3000/auth/callback` para desenvolvimento). Os links de e-mail e o login com Google só voltam para endereços dessa lista.
+- **Authentication › Providers › Google** (opcional) para o botão "Continuar com Google".
+- Com *Confirm email* ligado, o cadastro pede para confirmar o e-mail antes do primeiro login.
+
+### Scripts
+
+| Comando | O que faz |
+|---|---|
+| `npm run dev` | Servidor de desenvolvimento |
+| `npm run build` / `npm start` | Build e servidor de produção |
+| `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
+| `npm test` / `npm run test:watch` | Testes (Vitest) |
+| `npm run db:generate` | Gera migration a partir de `src/server/db/schema.ts` |
+| `npm run db:migrate` | Aplica as migrations (usa `DIRECT_URL`) |
+| `npm run db:studio` | Drizzle Studio |
+| `npm run db:seed -- <user-id>` | Cria notas de exemplo para um usuário |
+
+---
+
+## 🧭 Arquitetura
+
+```
+src/
+  app/                 rotas (App Router): (app) área logada, (marketing) login/cadastro, api/ leituras
+  features/<feature>/  notes, folders, tags, tasks, search, trash, settings, auth
+    components/        UI da feature
+    hooks/             dados + ações para a UI (TanStack Query)
+    query.ts           mutations (escrita otimista, rollback) e fetchers
+    server/            actions.ts ('use server'), queries.ts (server-only), schema.ts (Zod)
+  server/              db (Drizzle), auth (requireUser), helpers das rotas
+  lib/                 utilitários compartilhados (cliente de query, toasts, ids, tema…)
+```
+
+- **Leituras**: rotas `GET /api/*` (Route Handlers), em paralelo e com `superjson` para manter `Date`.
+- **Escritas**: Server Actions. Toda action chama `requireUser()` e filtra por `user_id` — o id vem do cliente e nunca é confiável sozinho. Erros esperados voltam como valor (`ActionResult`: `invalid`, `not_found`, `conflict`), não como exceção.
+- **RLS** fica ligado como segunda barreira para qualquer acesso pelo SDK do Supabase.
+
+### Sincronização
+
+1. IDs nascem no cliente (UUID v7), então dá para criar nota sem rede.
+2. Toda escrita é otimista: o cache muda na hora e a mutation entra numa fila **única e ordenada** (escopo `sync` do TanStack Query). A nota é sempre criada antes do primeiro save, e um save antigo re-tentado nunca passa na frente de um novo.
+3. O texto do editor é enviado 800 ms depois da última tecla, ao sair do editor, ao trocar de nota, ao esconder a aba e ao fechar a página.
+4. A fila e o cache ficam no IndexedDB (separados por usuário). Escritas não confirmadas são retomadas na próxima visita.
+5. Um refetch nunca sobrescreve o que ainda não sincronizou: notas com escrita pendente ficam com a versão local.
+6. Cada nota tem `version`. O save envia a versão em que se baseou; se outra sessão salvou antes, o servidor responde `conflict`, a versão local vira uma nota "(conflito)" e a original mostra a do servidor.
+7. O logout envia o que falta e apaga o cache local.
+
+---
+
+## 🧪 Testes
+
+```bash
+npm test
+```
+
+- **Unitários** (sempre rodam): utilitários do editor, merge do sync, busca, datas, schemas.
+- **Integração** (Server Actions contra Postgres de verdade, incluindo as regras de autorização entre usuários): rodam quando `TEST_DATABASE_URL` aponta para um banco **descartável** — o schema `public` dele é apagado e recriado a cada execução.
+
+```bash
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/tenohub_test npm test
+```
+
+O CI (`.github/workflows/ci.yml`) roda lint, typecheck, testes (com Postgres) e build em cada push e pull request.
 
 ---
 

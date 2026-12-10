@@ -2,31 +2,34 @@
 
 import { Plus } from 'lucide-react'
 
+import { cn } from '@/lib/utils'
 import type { Note } from '../types'
 import NoteCard from './NoteCard'
 
 interface NoteListProps {
+  title: string
   notes: Note[]
   selectedId: string | null
-  username: string
+  emptyText: string
   onSelectNote: (id: string) => void
   onCreateNote: () => void
+  className?: string
 }
 
 export default function NoteList({
+  title,
   notes,
   selectedId,
-  username,
+  emptyText,
   onSelectNote,
   onCreateNote,
+  className,
 }: NoteListProps) {
   return (
-    <div className="flex h-full w-80 shrink-0 flex-col border-r border-border">
+    <div className={cn('flex h-full w-full shrink-0 flex-col border-r border-border md:w-80', className)}>
       <header className="flex shrink-0 items-start justify-between gap-2 p-4">
         <div className="min-w-0">
-          <h2 className="truncate text-lg font-semibold text-foreground">
-            Notas de {username}
-          </h2>
+          <h2 className="truncate text-lg font-semibold text-foreground">{title}</h2>
           <p className="text-xs text-muted-foreground">
             {notes.length} {notes.length === 1 ? 'nota' : 'notas'}
           </p>
@@ -42,11 +45,9 @@ export default function NoteList({
         </button>
       </header>
 
-      <main className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-4">
         {notes.length === 0 ? (
-          <p className="mt-8 text-center text-sm text-muted-foreground">
-            Nenhuma nota ainda.
-          </p>
+          <p className="mt-8 px-4 text-center text-sm text-muted-foreground">{emptyText}</p>
         ) : (
           notes.map((note) => (
             <NoteCard
@@ -57,7 +58,7 @@ export default function NoteList({
             />
           ))
         )}
-      </main>
+      </div>
     </div>
   )
 }

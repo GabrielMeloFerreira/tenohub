@@ -36,14 +36,8 @@ export function ensureTitleBodyDoc(doc: JSONContent | undefined): JSONContent {
   return doc
 }
 
-export function docFromText(text: string): JSONContent {
-  return {
-    type: 'doc',
-    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
-  }
-}
-
-function collectText(node: JSONContent): string {
+function collectText(node: JSONContent | undefined): string {
+  if (!node) return ''
   if (node.text) return node.text
   return (node.content ?? []).map(collectText).join(' ')
 }
@@ -100,7 +94,7 @@ function toDate(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value)
 }
 
-/** Data curta no estilo do mock: "14 mai". */
+/** Data curta: "14 mai". */
 export function formatShortDate(value: Date | string): string {
   const d = toDate(value)
   if (Number.isNaN(d.getTime())) return ''
@@ -133,4 +127,33 @@ export function formatRelativePast(value: Date | string): string {
 /** Formata inteiro com separador de milhar BR: 1840 → "1.840". */
 export function formatCount(n: number): string {
   return n.toLocaleString('pt-BR')
+}
+
+/**
+ * Acrescenta um sufixo ao título (1º bloco) do documento. Usado na cópia criada quando
+ * duas sessões editam a mesma nota ao mesmo tempo.
+ */
+export function withTitleSuffix(doc: JSONContent, suffix: string): JSONContent {
+  const blocks = doc.content?.length ? doc.content : [{ type: 'paragraph' }]
+  const [first, ...rest] = blocks
+  const hasText = collectText(first).trim().length > 0
+  const firstContent = hasText
+    ? [...(first.content ?? []), { type: 'text', text: suffix }]
+    : [{ type: 'text', text: suffix.trim() }]
+  return {
+    ...doc,
+    type: 'doc',
+    content: [{ ...first, content: firstContent }, ...rest],
+  }
+}
+
+/** Documento com título (1º parágrafo) e corpo. */
+export function docFromTitleAndText(title: string, text: string): JSONContent {
+  return {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: title ? [{ type: 'text', text: title }] : undefined },
+      { type: 'paragraph', content: text ? [{ type: 'text', text }] : undefined },
+    ],
+  }
 }

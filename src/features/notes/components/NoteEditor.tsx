@@ -1,11 +1,16 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { useIsMutating } from '@tanstack/react-query'
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
 
 import type { FolderWithCount } from '@/features/folders/types'
 import type { Tag } from '@/features/tags/types'
+import { deepEqual } from '@/lib/deep-equal'
+import { useUiStore } from '@/stores/ui-store'
 import { editorExtensions } from '../editor-extensions'
+import { useHasQueuedSave } from '../hooks/useNotes'
+import { noteIdOf } from '../sync/pending'
 import type { Note } from '../types'
 import { countChars, countWords, ensureTitleBodyDoc, extractPlainText } from '../utils'
 import NoteMetaBar from './NoteMetaBar'
@@ -14,57 +19,114 @@ import NoteTopBar from './NoteTopBar'
 import ToolBar from './ToolBar'
 import '../editor.css'
 
-interface NoteEditorProps {
+export interface NoteEditorProps {
   note: Note | null
   folders: FolderWithCount[]
   noteTags: Tag[]
-  onChangeContent: (content: JSONContent) => void
-  onMove: (folderId: string | null) => void
-  onFlush: () => void
-  onToggleFavorite: (isFavorite: boolean) => void
-  onAddTag: (name: string) => boolean
-  onRemoveTag: (tagId: string) => void
-  tagSuggestions: (query: string) => Tag[]
+  focusMode: boolean
+  onChangeContent: (noteId: string, content: JSONContent) => void
+  onFlush: (noteId: string) => void
+  onMove: (noteId: string, folderId: string | null) => void
+  onSetFavorite: (noteId: string, isFavorite: boolean) => void
+  onSetPinned: (noteId: string, isPinned: boolean) => void
+  onTrash: (noteId: string) => void
+  onAddTag: (noteId: string, name: string) => boolean
+  onRemoveTag: (noteId: string, tagId: string) => void
+  tagSuggestions: (noteId: string, query: string) => Tag[]
+  onToggleFocusMode: () => void
+  /** Celular: volta para a lista. */
+  onBack?: () => void
+  emptyText?: string
 }
 
 export default function NoteEditor({
   note,
   folders,
   noteTags,
+  focusMode,
   onChangeContent,
-  onMove,
   onFlush,
-  onToggleFavorite,
+  onMove,
+  onSetFavorite,
+  onSetPinned,
+  onTrash,
   onAddTag,
   onRemoveTag,
   tagSuggestions,
+  onToggleFocusMode,
+  onBack,
+  emptyText = 'Selecione uma nota ou crie uma nova.',
 }: NoteEditorProps) {
-  const onChangeContentRef = useRef(onChangeContent)
-  const onFlushRef = useRef(onFlush)
+  // Nota carregada no editor (id + versão do servidor em que o conteúdo se baseia).
+  const loaded = useRef<{ id: string; version: number } | null>(null)
+
+  const callbacks = useRef({ onChangeContent, onFlush })
   useEffect(() => {
-    onChangeContentRef.current = onChangeContent
-    onFlushRef.current = onFlush
+    callbacks.current = { onChangeContent, onFlush }
   }, [onChangeContent, onFlush])
 
   const editor = useEditor({
     extensions: editorExtensions,
     content: note ? ensureTitleBodyDoc(note.content) : '',
-    shouldRerenderOnTransaction: true,
+    // A ToolBar assina o estado que precisa (useEditorState); o resto do editor não
+    // precisa re-renderizar a cada transação (cada tecla, cada movimento do cursor).
+    shouldRerenderOnTransaction: false,
     immediatelyRender: false,
-    onUpdate: ({ editor }) => onChangeContentRef.current(editor.getJSON()),
-    onBlur: () => onFlushRef.current(),
+    editorProps: {
+      attributes: { 'aria-label': 'Conteúdo da nota', 'aria-multiline': 'true', role: 'textbox' },
+    },
+    onUpdate: ({ editor }) => {
+      const id = loaded.current?.id
+      if (id) callbacks.current.onChangeContent(id, editor.getJSON())
+    },
+    onBlur: () => {
+      const id = loaded.current?.id
+      if (id) callbacks.current.onFlush(id)
+    },
   })
 
-  // Recarrega o documento apenas quando troca a nota selecionada. Sem o guard por id,
-  // cada keystroke voltaria ao editor e o cursor pularia para o fim.
-  const loadedNoteId = useRef<string | null>(null)
+  const noteId = note?.id ?? null
+  const queuedSave = useHasQueuedSave(noteId)
+  const writesInFlight = useIsMutating({
+    predicate: (m) => noteId !== null && noteIdOf(m) === noteId,
+  })
+
   useEffect(() => {
     if (!editor || !note) return
-    if (loadedNoteId.current === note.id) return
+    const doc = ensureTitleBodyDoc(note.content)
+    const prev = loaded.current
 
-    loadedNoteId.current = note.id
-    editor.commands.setContent(ensureTitleBodyDoc(note.content), { emitUpdate: false })
-  }, [editor, note])
+    // Trocou de nota: carrega o documento.
+    if (!prev || prev.id !== note.id) {
+      loaded.current = { id: note.id, version: note.version }
+      editor.commands.setContent(doc, { emitUpdate: false })
+      // Nota recém-criada: cursor no título, pronto para digitar.
+      const { focusRequest, requestFocus } = useUiStore.getState()
+      if (focusRequest === note.id) {
+        editor.commands.focus('start')
+        requestFocus(null)
+      }
+      return
+    }
+
+    // Mesma nota, mesma versão: o editor já é a fonte do conteúdo. Sem este guard cada
+    // tecla voltaria ao editor e o cursor pularia para o fim.
+    if (prev.version === note.version) return
+
+    // A versão mudou. Se ainda há escrita local desta nota, espera ela terminar: um
+    // conflito, se houver, é resolvido pela fila (query.ts) e cai aqui depois.
+    if (queuedSave || writesInFlight > 0) return
+
+    loaded.current = { id: note.id, version: note.version }
+    // Nosso próprio save avança a versão sem mudar o texto: nada a fazer. Texto
+    // diferente = edição de outro dispositivo; recarrega mantendo o cursor perto.
+    if (!deepEqual(editor.getJSON(), doc)) {
+      const { from, to } = editor.state.selection
+      editor.commands.setContent(doc, { emitUpdate: false })
+      const max = editor.state.doc.content.size
+      editor.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) })
+    }
+  }, [editor, note, queuedSave, writesInFlight])
 
   const stats = useMemo(() => {
     if (!note) return { words: 0, chars: 0 }
@@ -72,46 +134,56 @@ export default function NoteEditor({
     return { words: countWords(text), chars: countChars(text) }
   }, [note])
 
-  const handleAddTag = useCallback((name: string) => onAddTag(name), [onAddTag])
-  const handleRemoveTag = useCallback((tagId: string) => onRemoveTag(tagId), [onRemoveTag])
-
   if (!note) {
     return (
-      <div className="flex h-full flex-1 items-center justify-center text-sm text-muted-foreground">
-        Selecione uma nota ou crie uma nova.
+      <div className="hidden h-full flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground md:flex">
+        {emptyText}
       </div>
     )
   }
 
+  const id = note.id
+
   return (
-    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-background">
+    <div className="flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden bg-background">
       <NoteTopBar
         title={note.title}
         folders={folders}
         folderId={note.folderId}
         isFavorite={note.isFavorite}
-        onMove={onMove}
-        onToggleFavorite={() => onToggleFavorite(!note.isFavorite)}
+        isPinned={note.isPinned}
+        focusMode={focusMode}
+        onMove={(folderId) => onMove(id, folderId)}
+        onToggleFavorite={() => onSetFavorite(id, !note.isFavorite)}
+        onTogglePinned={() => onSetPinned(id, !note.isPinned)}
+        onTrash={() => onTrash(id)}
+        onToggleFocusMode={onToggleFocusMode}
+        onBack={onBack}
       />
 
       <ToolBar editor={editor} />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="w-full px-3 pt-5 pb-20">
+        <div className={focusMode ? 'mx-auto w-full max-w-3xl px-6 pt-8 pb-24' : 'w-full px-3 pt-5 pb-20'}>
           <NoteMetaBar
-            noteId={note.id}
+            noteId={id}
             updatedAt={note.updatedAt}
             createdAt={note.createdAt}
             tags={noteTags}
-            onAddTag={handleAddTag}
-            onRemoveTag={handleRemoveTag}
-            suggestionsFor={tagSuggestions}
+            onAddTag={(name) => onAddTag(id, name)}
+            onRemoveTag={(tagId) => onRemoveTag(id, tagId)}
+            suggestionsFor={(query) => tagSuggestions(id, query)}
           />
           <EditorContent editor={editor} className="text-foreground" />
         </div>
       </div>
 
-      <NoteStatusBar wordCount={stats.words} charCount={stats.chars} />
+      <NoteStatusBar
+        wordCount={stats.words}
+        charCount={stats.chars}
+        focusMode={focusMode}
+        onToggleFocusMode={onToggleFocusMode}
+      />
     </div>
   )
 }

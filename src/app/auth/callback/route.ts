@@ -1,13 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
+import { safeNext } from '@/lib/safe-next'
 import { createClient } from '@/lib/supabase/server'
-
-function safeNext(next: string | null): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) {
-    return '/'
-  }
-  return next
-}
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl

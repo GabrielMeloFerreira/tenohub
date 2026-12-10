@@ -40,6 +40,12 @@ export async function updateSession(request: NextRequest) {
   const isPublicRoute =
     isAuthPage || pathname.startsWith('/auth') || pathname.startsWith('/forgot-password')
 
+  // Rotas de dados respondem 401 em vez de redirecionar: quem chama é o fetch do
+  // cliente, que trata o 401 indo para o login.
+  if (!user && pathname.startsWith('/api/')) {
+    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  }
+
   // Sem usuário e fora das rotas públicas → manda para o login.
   if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone()

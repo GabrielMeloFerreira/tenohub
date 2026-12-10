@@ -1,16 +1,33 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 
 import { createClient } from '@/lib/supabase/server'
-import { emailSchema, loginSchema, newPasswordSchema, signupSchema } from '../schema'
+import { requireUser } from '@/server/auth'
+import {
+  emailSchema,
+  loginSchema,
+  newPasswordSchema,
+  profileSchema,
+  signupSchema,
+} from '../schema'
 
-export type AuthState = { error?: string } | null
+export type AuthState = { error?: string; success?: string } | null
 
-async function origin() {
+/**
+ * URL base para os links de e-mail (confirmação, troca de senha) e o retorno do OAuth.
+ *
+ * Prioriza NEXT_PUBLIC_SITE_URL: o header Origin vem do cliente. O Supabase só aceita
+ * destinos da lista "Redirect URLs" do projeto, então o fallback para o Origin serve ao
+ * desenvolvimento local sem a variável.
+ */
+async function siteUrl() {
+  const fromEnv = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '')
+  if (fromEnv) return fromEnv
   const h = await headers()
-  return h.get('origin') ?? process.env.NEXT_PUBLIC_SITE_URL ?? ''
+  return h.get('origin') ?? ''
 }
 
 export async function login(_prev: AuthState, formData: FormData): Promise<AuthState> {
@@ -18,11 +35,16 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
     email: formData.get('email'),
     password: formData.get('password'),
   })
-  if (!parsed.success) return { error: 'E-mail ou senha invalidos.' }
+  if (!parsed.success) return { error: 'E-mail ou senha inválidos.' }
 
   const supabase = await createClient()
   const { error } = await supabase.auth.signInWithPassword(parsed.data)
-  if (error) return { error: 'E-mail ou senha incorretos.' }
+  if (error) {
+    if (/email not confirmed/i.test(error.message)) {
+      return { error: 'Confirme seu e-mail pelo link que enviamos antes de entrar.' }
+    }
+    return { error: 'E-mail ou senha incorretos.' }
+  }
 
   redirect('/')
 }
@@ -34,35 +56,42 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
     confirmPassword: formData.get('confirmPassword'),
   })
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? 'Dados invalidos.' }
+    return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }
   }
 
   const supabase = await createClient()
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
-    options: { emailRedirectTo: `${await origin()}/auth/callback` },
+    options: { emailRedirectTo: `${await siteUrl()}/auth/callback` },
   })
 
   if (error) {
-    const duplicate = /already registered/i.test(error.message)
-    return { error: duplicate ? 'Este e-mail ja esta cadastrado.' : error.message }
+    if (/already registered/i.test(error.message)) return { error: 'Este e-mail já está cadastrado.' }
+    if (/rate limit/i.test(error.message)) {
+      return { error: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' }
+    }
+    return { error: 'Não foi possível criar a conta. Tente novamente.' }
   }
   if (data.user && data.user.identities?.length === 0) {
-    return { error: 'Este e-mail ja esta cadastrado.' }
+    return { error: 'Este e-mail já está cadastrado.' }
   }
 
+  // Sem sessão = o projeto exige confirmação de e-mail antes do primeiro login.
+  const needsConfirmation = !data.session
   await supabase.auth.signOut()
-  redirect('/login?registered=1')
+  redirect(needsConfirmation ? '/login?registered=confirm' : '/login?registered=1')
 }
 
 export async function requestPasswordReset(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const parsed = emailSchema.safeParse(formData.get('email'))
-  if (!parsed.success) return { error: 'E-mail invalido.' }
+  if (!parsed.success) return { error: 'E-mail inválido.' }
 
   const supabase = await createClient()
+  // O resultado é ignorado de propósito: a resposta é a mesma exista ou não a conta,
+  // para não revelar quais e-mails estão cadastrados.
   await supabase.auth.resetPasswordForEmail(parsed.data, {
-    redirectTo: `${await origin()}/auth/callback?next=/reset-password`,
+    redirectTo: `${await siteUrl()}/auth/callback?next=/reset-password`,
   })
 
   redirect('/forgot-password?sent=1')
@@ -74,22 +103,41 @@ export async function updatePassword(_prev: AuthState, formData: FormData): Prom
     confirmPassword: formData.get('confirmPassword'),
   })
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? 'Dados invalidos.' }
+    return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }
   }
 
   const supabase = await createClient()
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password })
-  if (error) return { error: error.message }
+  if (error) {
+    if (/different from the old/i.test(error.message)) {
+      return { error: 'A nova senha precisa ser diferente da atual.' }
+    }
+    return { error: 'Não foi possível alterar a senha. Tente novamente.' }
+  }
 
   await supabase.auth.signOut()
   redirect('/login?reset=1')
+}
+
+/** Nome de exibição (user_metadata.name). */
+export async function updateProfile(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  await requireUser()
+  const parsed = profileSchema.safeParse({ name: formData.get('name') })
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.auth.updateUser({ data: { name: parsed.data.name } })
+  if (error) return { error: 'Não foi possível salvar. Tente novamente.' }
+  // Recarrega os dados do servidor (o nome aparece na barra lateral).
+  revalidatePath('/', 'layout')
+  return { success: 'Nome atualizado.' }
 }
 
 export async function signInWithGoogle() {
   const supabase = await createClient()
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: `${await origin()}/auth/callback` },
+    options: { redirectTo: `${await siteUrl()}/auth/callback` },
   })
   if (error || !data.url) redirect('/login?error=oauth')
   redirect(data.url)

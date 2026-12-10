@@ -1,0 +1,60 @@
+'use client'
+
+import { useCallback, useState } from 'react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+
+import { clearRecentWrites } from '@/lib/pending-writes'
+import { saveQueue } from '@/features/notes/sync/save-queue'
+import { clearPersistedCache } from '@/lib/idb-persister'
+import { useUiStore } from '@/stores/ui-store'
+import { signOut } from '../server/actions'
+
+/** Espera a fila de escrita esvaziar (ou o tempo acabar). */
+function waitForIdle(qc: QueryClient, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const started = Date.now()
+    const tick = () => {
+      if (qc.isMutating() === 0) return resolve(true)
+      if (Date.now() - started > timeoutMs) return resolve(false)
+      setTimeout(tick, 100)
+    }
+    tick()
+  })
+}
+
+/**
+ * Logout que não deixa dados para trás: envia o que estiver pendente, e então limpa a
+ * fila, o cache em memória e o cache salvo no IndexedDB (fica só um registro vazio).
+ * Sem isso, as notas ficariam no navegador e escritas pendentes poderiam ser enviadas
+ * na sessão do próximo usuário.
+ */
+export function useSignOut() {
+  const qc = useQueryClient()
+  const [pending, setPending] = useState(false)
+
+  const run = useCallback(async () => {
+    setPending(true)
+    saveQueue.flushAll()
+
+    const idle = await waitForIdle(qc, 4000)
+    if (
+      !idle &&
+      !window.confirm(
+        'Algumas alterações ainda não foram sincronizadas e serão perdidas se você sair agora. Sair mesmo assim?'
+      )
+    ) {
+      setPending(false)
+      return
+    }
+
+    saveQueue.clear()
+    qc.getMutationCache().clear()
+    await clearPersistedCache()
+    qc.clear()
+    clearRecentWrites()
+    useUiStore.getState().reset()
+    await signOut()
+  }, [qc])
+
+  return { signOut: run, pending }
+}

@@ -1,6 +1,6 @@
 'use client'
 
-import type { Editor } from '@tiptap/react'
+import { useEditorState, type Editor } from '@tiptap/react'
 import {
   AlignCenter,
   AlignJustify,
@@ -19,6 +19,7 @@ import {
   Strikethrough,
   Underline,
   Undo,
+  type LucideIcon,
 } from 'lucide-react'
 
 import { getButtonClass, getStatelessButtonClass } from '../styles'
@@ -34,21 +35,79 @@ function Divider() {
 
 const blockOptions = [
   { value: 'paragraph', label: 'Texto' },
-  { value: 'h1', label: 'Titulo 1' },
-  { value: 'h2', label: 'Titulo 2' },
-  { value: 'h3', label: 'Titulo 3' },
+  { value: 'h1', label: 'Título 1' },
+  { value: 'h2', label: 'Título 2' },
+  { value: 'h3', label: 'Título 3' },
 ]
 
-export default function ToolBar({ editor }: ToolBarProps) {
-  if (!editor) return null
+type ToggleKey =
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strike'
+  | 'highlight'
+  | 'bulletList'
+  | 'orderedList'
+  | 'taskList'
+  | 'blockquote'
+  | 'codeBlock'
+  | 'callout'
 
-  const currentBlock = editor.isActive('heading', { level: 1 })
-    ? 'h1'
-    : editor.isActive('heading', { level: 2 })
-      ? 'h2'
-      : editor.isActive('heading', { level: 3 })
-        ? 'h3'
-        : 'paragraph'
+const marks: { key: ToggleKey; title: string; icon: LucideIcon; run: (e: Editor) => void }[] = [
+  { key: 'bold', title: 'Negrito', icon: Bold, run: (e) => e.chain().focus().toggleBold().run() },
+  { key: 'italic', title: 'Itálico', icon: Italic, run: (e) => e.chain().focus().toggleItalic().run() },
+  { key: 'underline', title: 'Sublinhado', icon: Underline, run: (e) => e.chain().focus().toggleUnderline().run() },
+  { key: 'strike', title: 'Tachado', icon: Strikethrough, run: (e) => e.chain().focus().toggleStrike().run() },
+  { key: 'highlight', title: 'Marca-texto', icon: Highlighter, run: (e) => e.chain().focus().toggleHighlight().run() },
+]
+
+const blocks: { key: ToggleKey; title: string; icon: LucideIcon; run: (e: Editor) => void }[] = [
+  { key: 'bulletList', title: 'Lista com marcador', icon: List, run: (e) => e.chain().focus().toggleBulletList().run() },
+  { key: 'orderedList', title: 'Lista numerada', icon: ListOrdered, run: (e) => e.chain().focus().toggleOrderedList().run() },
+  { key: 'taskList', title: 'Checklist', icon: ListChecks, run: (e) => e.chain().focus().toggleTaskList().run() },
+  { key: 'blockquote', title: 'Citação', icon: Quote, run: (e) => e.chain().focus().toggleBlockquote().run() },
+  { key: 'codeBlock', title: 'Bloco de código', icon: Code, run: (e) => e.chain().focus().toggleCodeBlock().run() },
+  { key: 'callout', title: 'Destaque (callout)', icon: Lightbulb, run: (e) => e.chain().focus().toggleWrap('callout').run() },
+]
+
+const aligns = [
+  { value: 'left', title: 'Alinhar à esquerda', icon: AlignLeft },
+  { value: 'center', title: 'Centralizar', icon: AlignCenter },
+  { value: 'right', title: 'Alinhar à direita', icon: AlignRight },
+  { value: 'justify', title: 'Justificar', icon: AlignJustify },
+] as const
+
+/**
+ * Barra de formatação. Lê o estado do editor com `useEditorState`: re-renderiza só
+ * quando algo que ela mostra muda (negrito ativo, desfazer disponível…), e não a cada
+ * transação como antes.
+ */
+export default function ToolBar({ editor }: ToolBarProps) {
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: e }) => {
+      if (!e) return null
+      const active = Object.fromEntries(
+        [...marks, ...blocks].map((item) => [item.key, e.isActive(item.key)])
+      ) as Record<ToggleKey, boolean>
+      return {
+        active,
+        link: e.isActive('link'),
+        align: aligns.find((a) => e.isActive({ textAlign: a.value }))?.value ?? null,
+        block: e.isActive('heading', { level: 1 })
+          ? 'h1'
+          : e.isActive('heading', { level: 2 })
+            ? 'h2'
+            : e.isActive('heading', { level: 3 })
+              ? 'h3'
+              : 'paragraph',
+        canUndo: e.can().undo(),
+        canRedo: e.can().redo(),
+      }
+    },
+  })
+
+  if (!editor || !state) return null
 
   function setBlock(value: string) {
     const chain = editor!.chain().focus()
@@ -57,12 +116,17 @@ export default function ToolBar({ editor }: ToolBarProps) {
   }
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-border bg-background px-3 py-1.5">
+    <div
+      role="toolbar"
+      aria-label="Formatação"
+      className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-border bg-background px-3 py-1.5"
+    >
       <button
         type="button"
         title="Desfazer"
+        aria-label="Desfazer"
         onClick={() => editor.chain().focus().undo().run()}
-        disabled={!editor.can().undo()}
+        disabled={!state.canUndo}
         className={getStatelessButtonClass()}
       >
         <Undo size={16} />
@@ -70,8 +134,9 @@ export default function ToolBar({ editor }: ToolBarProps) {
       <button
         type="button"
         title="Refazer"
+        aria-label="Refazer"
         onClick={() => editor.chain().focus().redo().run()}
-        disabled={!editor.can().redo()}
+        disabled={!state.canRedo}
         className={getStatelessButtonClass()}
       >
         <Redo size={16} />
@@ -80,8 +145,9 @@ export default function ToolBar({ editor }: ToolBarProps) {
       <Divider />
 
       <select
-        value={currentBlock}
+        value={state.block}
         onChange={(e) => setBlock(e.target.value)}
+        aria-label="Tipo de bloco"
         className="rounded bg-transparent px-1.5 py-1 text-sm text-foreground outline-none hover:bg-muted"
       >
         {blockOptions.map((o) => (
@@ -93,133 +159,52 @@ export default function ToolBar({ editor }: ToolBarProps) {
 
       <Divider />
 
-      <button
-        type="button"
-        title="Negrito"
-        onClick={() => editor.chain().focus().toggleBold().run()}
-        className={getButtonClass(editor.isActive('bold'))}
-      >
-        <Bold size={16} />
-      </button>
-      <button
-        type="button"
-        title="Italico"
-        onClick={() => editor.chain().focus().toggleItalic().run()}
-        className={getButtonClass(editor.isActive('italic'))}
-      >
-        <Italic size={16} />
-      </button>
-      <button
-        type="button"
-        title="Sublinhado"
-        onClick={() => editor.chain().focus().toggleUnderline().run()}
-        className={getButtonClass(editor.isActive('underline'))}
-      >
-        <Underline size={16} />
-      </button>
-      <button
-        type="button"
-        title="Tachado"
-        onClick={() => editor.chain().focus().toggleStrike().run()}
-        className={getButtonClass(editor.isActive('strike'))}
-      >
-        <Strikethrough size={16} />
-      </button>
-      <button
-        type="button"
-        title="Marca-texto"
-        onClick={() => editor.chain().focus().toggleHighlight().run()}
-        className={getButtonClass(editor.isActive('highlight'))}
-      >
-        <Highlighter size={16} />
-      </button>
-      <LinkPopover editor={editor} />
+      {marks.map(({ key, title, icon: Icon, run }) => (
+        <button
+          key={key}
+          type="button"
+          title={title}
+          aria-label={title}
+          aria-pressed={state.active[key]}
+          onClick={() => run(editor)}
+          className={getButtonClass(state.active[key])}
+        >
+          <Icon size={16} />
+        </button>
+      ))}
+      <LinkPopover editor={editor} isActive={state.link} />
 
       <Divider />
 
-      <button
-        type="button"
-        title="Lista com marcador"
-        onClick={() => editor.chain().focus().toggleBulletList().run()}
-        className={getButtonClass(editor.isActive('bulletList'))}
-      >
-        <List size={16} />
-      </button>
-      <button
-        type="button"
-        title="Lista numerada"
-        onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        className={getButtonClass(editor.isActive('orderedList'))}
-      >
-        <ListOrdered size={16} />
-      </button>
-      <button
-        type="button"
-        title="Checklist"
-        onClick={() => editor.chain().focus().toggleTaskList().run()}
-        className={getButtonClass(editor.isActive('taskList'))}
-      >
-        <ListChecks size={16} />
-      </button>
-      <button
-        type="button"
-        title="Citacao"
-        onClick={() => editor.chain().focus().toggleBlockquote().run()}
-        className={getButtonClass(editor.isActive('blockquote'))}
-      >
-        <Quote size={16} />
-      </button>
-      <button
-        type="button"
-        title="Bloco de codigo"
-        onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-        className={getButtonClass(editor.isActive('codeBlock'))}
-      >
-        <Code size={16} />
-      </button>
-      <button
-        type="button"
-        title="Destaque (callout)"
-        onClick={() => editor.chain().focus().toggleWrap('callout').run()}
-        className={getButtonClass(editor.isActive('callout'))}
-      >
-        <Lightbulb size={16} />
-      </button>
+      {blocks.map(({ key, title, icon: Icon, run }) => (
+        <button
+          key={key}
+          type="button"
+          title={title}
+          aria-label={title}
+          aria-pressed={state.active[key]}
+          onClick={() => run(editor)}
+          className={getButtonClass(state.active[key])}
+        >
+          <Icon size={16} />
+        </button>
+      ))}
 
       <Divider />
 
-      <button
-        type="button"
-        title="Alinhar a esquerda"
-        onClick={() => editor.chain().focus().setTextAlign('left').run()}
-        className={getButtonClass(editor.isActive({ textAlign: 'left' }))}
-      >
-        <AlignLeft size={16} />
-      </button>
-      <button
-        type="button"
-        title="Centralizar"
-        onClick={() => editor.chain().focus().setTextAlign('center').run()}
-        className={getButtonClass(editor.isActive({ textAlign: 'center' }))}
-      >
-        <AlignCenter size={16} />
-      </button>
-      <button
-        type="button"
-        title="Alinhar a direita"
-        onClick={() => editor.chain().focus().setTextAlign('right').run()}
-        className={getButtonClass(editor.isActive({ textAlign: 'right' }))}
-      >
-        <AlignRight size={16} />
-      </button>
-      <button
-        type="button"
-        title="Justificar"
-        onClick={() => editor.chain().focus().setTextAlign('justify').run()}
-        className={getButtonClass(editor.isActive({ textAlign: 'justify' }))}
-      >
-        <AlignJustify size={16} />
-      </button>
+      {aligns.map(({ value, title, icon: Icon }) => (
+        <button
+          key={value}
+          type="button"
+          title={title}
+          aria-label={title}
+          aria-pressed={state.align === value}
+          onClick={() => editor.chain().focus().setTextAlign(value).run()}
+          className={getButtonClass(state.align === value)}
+        >
+          <Icon size={16} />
+        </button>
+      ))}
     </div>
   )
 }

@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react'
 
+import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from '../schema'
 import { updatePassword, type AuthState } from '../server/actions'
 import { Notice, authInputClass } from './form'
 
@@ -17,7 +18,7 @@ export default function ResetPasswordForm() {
           name="password"
           type="password"
           required
-          minLength={6}
+          minLength={PASSWORD_MIN_LENGTH}
           autoComplete="new-password"
           placeholder="Nova senha"
           className={authInputClass}
@@ -30,9 +31,7 @@ export default function ResetPasswordForm() {
           placeholder="Confirmar nova senha"
           className={authInputClass}
         />
-        <p className="text-xs text-muted-foreground">
-          Minimo 6 caracteres e ao menos um caractere especial.
-        </p>
+        <p className="text-xs text-muted-foreground">{PASSWORD_HINT}</p>
 
         <Notice notice={state?.error ? { type: 'error', text: state.error } : null} />
 

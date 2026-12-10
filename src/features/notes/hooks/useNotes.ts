@@ -1,131 +1,128 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { JSONContent } from '@tiptap/react'
 
-import { newId } from '@/lib/id'
+import { mutate } from '@/lib/mutate'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
-import type { CreateNoteVars, DeleteNoteVars, MoveNoteVars, UpdateNoteVars } from '../query'
-import * as actions from '../server/actions'
+import { buildNote, fetchNotes, fetchTrash } from '../query'
+import { saveQueue } from '../sync/save-queue'
 import type { Note } from '../types'
-import { emptyDoc } from '../utils'
+import { emptyDoc, titleFromDoc } from '../utils'
 
-const SAVE_DEBOUNCE_MS = 800
-
-type Patch = { title?: string; content?: JSONContent; isFavorite?: boolean }
+const EMPTY: Note[] = []
 
 /**
- * CRUD de notas sobre o cache do TanStack Query, com escrita otimista e persistencia
- * via fila de mutacoes (docs/plans/03-sync-offline.md).
+ * Notas ativas + ações. Todas as escritas são otimistas (o cache muda na hora) e vão
+ * para a fila de sincronização (lib/query-client.ts), que funciona offline.
  *
- * As mutations sao definidas por chave em makeQueryClient (lib/query-client.ts) — aqui
- * so as disparamos. A escrita no cache e imediata para o input de titulo (controlado)
- * ficar responsivo; o envio ao servidor e debounced.
+ * `initialNotes` vem do render do servidor e só é usado se ainda não houver cache: o
+ * cache persistido (IndexedDB) tem prioridade porque pode ter edições não enviadas.
  */
-export function useNotes(initialNotes: Note[]) {
+export function useNotes(initialNotes?: Note[]) {
   const qc = useQueryClient()
-  const listKey = queryKeys.notes.list()
 
-  const { data: notes = [] } = useQuery({
-    queryKey: listKey,
-    queryFn: () => actions.listNotes(),
+  const { data: notes = EMPTY } = useQuery({
+    queryKey: queryKeys.notes.list(),
+    queryFn: ({ signal }) => fetchNotes(qc, signal),
     initialData: initialNotes,
+    // 0 = "mais antigo que qualquer cache": o cache restaurado vence e um refetch roda
+    // logo em seguida, juntando servidor e alterações locais.
+    initialDataUpdatedAt: 0,
   })
 
-  const createMut = useMutation<void, Error, CreateNoteVars>({ mutationKey: mutationKeys.notes.create })
-  const updateMut = useMutation<void, Error, UpdateNoteVars>({ mutationKey: mutationKeys.notes.update })
-  const moveMut = useMutation<void, Error, MoveNoteVars>({ mutationKey: mutationKeys.notes.move })
-  const deleteMut = useMutation<void, Error, DeleteNoteVars>({ mutationKey: mutationKeys.notes.delete })
-
-  // Debounce de persistencia por nota.
-  const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
-  const pending = useRef<Map<string, Patch>>(new Map())
-
-  useEffect(() => {
-    const map = timers.current
-    return () => map.forEach(clearTimeout)
-  }, [])
-
-  const flush = useCallback(
-    (id: string) => {
-      const patch = pending.current.get(id)
-      pending.current.delete(id)
-      timers.current.delete(id)
-      if (!patch) return
-      updateMut.mutate({ id, patch })
+  const createNote = useCallback(
+    (folderId: string | null = null): Note => {
+      const note = buildNote({ content: emptyDoc(), folderId })
+      mutate(qc, mutationKeys.notes.create, note)
+      return note
     },
-    [updateMut]
+    [qc]
   )
 
-  /** Persiste agora, sem esperar o debounce. Usado no blur e ao trocar de nota. */
-  const flushNote = useCallback(
-    (id: string | null) => {
-      if (!id) return
-      const t = timers.current.get(id)
-      if (t) clearTimeout(t)
-      flush(id)
-    },
-    [flush]
-  )
-
-  const createNote = useCallback((): Note => {
-    const now = new Date()
-    const note: Note = {
-      id: newId(),
-      userId: '', // preenchido no servidor a partir da sessao
-      folderId: null,
-      title: '',
-      content: emptyDoc(),
-      plainText: '',
-      wordCount: 0,
-      isPinned: false,
-      isFavorite: false,
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: null,
-    }
-    createMut.mutate(note) // onMutate adiciona ao cache
-    return note
-  }, [createMut])
-
-  const updateNote = useCallback(
-    (id: string, patch: Patch) => {
-      // Escrita imediata no cache: mantem o input de titulo (controlado por note.title)
-      // responsivo e atualiza o preview da sidebar ao vivo.
-      qc.setQueryData<Note[]>(listKey, (prev = []) =>
-        prev.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: new Date() } : n))
+  /** Cada tecla: atualiza o cache na hora e agenda o envio (debounce). */
+  const updateContent = useCallback(
+    (id: string, content: JSONContent) => {
+      qc.setQueryData<Note[]>(queryKeys.notes.list(), (prev = []) =>
+        prev.map((n) =>
+          n.id === id ? { ...n, content, title: titleFromDoc(content), updatedAt: new Date() } : n
+        )
       )
-
-      pending.current.set(id, { ...pending.current.get(id), ...patch })
-      const existing = timers.current.get(id)
-      if (existing) clearTimeout(existing)
-      timers.current.set(id, setTimeout(() => flush(id), SAVE_DEBOUNCE_MS))
+      saveQueue.schedule(id, content)
     },
-    [qc, listKey, flush]
+    [qc]
+  )
+
+  const flushNote = useCallback((id: string | null) => saveQueue.flush(id), [])
+
+  const setFavorite = useCallback(
+    (id: string, isFavorite: boolean) => mutate(qc, mutationKeys.notes.setFlags, { id, isFavorite }),
+    [qc]
+  )
+
+  const setPinned = useCallback(
+    (id: string, isPinned: boolean) => mutate(qc, mutationKeys.notes.setFlags, { id, isPinned }),
+    [qc]
   )
 
   const moveNote = useCallback(
-    (id: string, folderId: string | null) => {
-      moveMut.mutate({ id, folderId })
-    },
-    [moveMut]
+    (id: string, folderId: string | null) => mutate(qc, mutationKeys.notes.move, { id, folderId }),
+    [qc]
   )
 
-  const deleteNote = useCallback(
+  const trashNote = useCallback(
     (id: string) => {
-      deleteMut.mutate({ id })
+      // Envia o que estiver pendente antes: a nota vai para a lixeira com o texto final.
+      saveQueue.flush(id)
+      mutate(qc, mutationKeys.notes.trash, { id })
     },
-    [deleteMut]
+    [qc]
   )
 
-  /** Favorito: persiste na hora (sem debounce de digitação). */
-  const toggleFavorite = useCallback(
-    (id: string, isFavorite: boolean) => {
-      updateMut.mutate({ id, patch: { isFavorite } })
-    },
-    [updateMut]
+  return useMemo(
+    () => ({
+      notes,
+      createNote,
+      updateContent,
+      flushNote,
+      setFavorite,
+      setPinned,
+      moveNote,
+      trashNote,
+    }),
+    [notes, createNote, updateContent, flushNote, setFavorite, setPinned, moveNote, trashNote]
   )
+}
 
-  return { notes, createNote, updateNote, moveNote, deleteNote, flushNote, toggleFavorite }
+/** Lixeira: carregada só quando a tela da lixeira abre. */
+export function useTrash(enabled: boolean) {
+  const qc = useQueryClient()
+
+  const { data: trash = EMPTY, isPending } = useQuery({
+    queryKey: queryKeys.notes.trash(),
+    queryFn: ({ signal }) => fetchTrash(signal),
+    enabled,
+  })
+
+  const restoreNote = useCallback(
+    (id: string) => mutate(qc, mutationKeys.notes.restore, { id }),
+    [qc]
+  )
+  const deleteForever = useCallback(
+    (id: string) => mutate(qc, mutationKeys.notes.deleteForever, { id }),
+    [qc]
+  )
+  const emptyTrash = useCallback(() => mutate(qc, mutationKeys.notes.emptyTrash, {}), [qc])
+
+  return { trash, isLoading: enabled && isPending, restoreNote, deleteForever, emptyTrash }
+}
+
+/** A nota tem texto digitado que ainda não saiu do debounce? */
+export function useHasQueuedSave(noteId: string | null) {
+  return useSyncExternalStore(
+    saveQueue.subscribe,
+    () => (noteId ? saveQueue.has(noteId) : false),
+    () => false
+  )
 }

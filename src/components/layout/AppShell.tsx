@@ -1,0 +1,402 @@
+'use client'
+
+import { useCallback, useEffect, useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
+import FolderList from '@/features/folders/components/FolderList'
+import { useFolders } from '@/features/folders/hooks/useFolders'
+import type { FolderWithCount } from '@/features/folders/types'
+import NoteEditor from '@/features/notes/components/NoteEditor'
+import NoteList from '@/features/notes/components/NoteList'
+import { useNotes } from '@/features/notes/hooks/useNotes'
+import { sortNotes } from '@/features/notes/sync/merge'
+import type { Note } from '@/features/notes/types'
+import SearchPanel from '@/features/search/components/SearchPanel'
+import SettingsView from '@/features/settings/components/SettingsView'
+import TagList from '@/features/tags/components/TagList'
+import { useTags } from '@/features/tags/hooks/useTags'
+import type { NoteTagLink, Tag } from '@/features/tags/types'
+import CalendarView from '@/features/tasks/components/CalendarView'
+import TasksView from '@/features/tasks/components/TasksView'
+import { useTasks } from '@/features/tasks/hooks/useTasks'
+import type { Task } from '@/features/tasks/types'
+import TrashView from '@/features/trash/components/TrashView'
+import { mutate } from '@/lib/mutate'
+import { mutationKeys, queryKeys } from '@/lib/query-keys'
+import { toast } from '@/lib/toast'
+import { useUiStore, type ListFilter, type View } from '@/stores/ui-store'
+import NavSidebar from './NavSidebar'
+
+export type AppUser = { name: string; email: string; avatarUrl: string | null }
+
+interface AppShellProps {
+  initialNotes: Note[]
+  initialFolders: FolderWithCount[]
+  initialTags: Tag[]
+  initialNoteTagLinks: NoteTagLink[]
+  initialTasks: Task[]
+  user: AppUser
+}
+
+const viewTitles: Record<View, string> = {
+  notes: 'Notas',
+  search: 'Buscar',
+  trash: 'Lixeira',
+  tasks: 'Tarefas',
+  calendar: 'Calendário',
+  settings: 'Configurações',
+}
+
+export default function AppShell({
+  initialNotes,
+  initialFolders,
+  initialTags,
+  initialNoteTagLinks,
+  initialTasks,
+  user,
+}: AppShellProps) {
+  const qc = useQueryClient()
+  const notesApi = useNotes(initialNotes)
+  const foldersApi = useFolders(initialFolders)
+  const tagsApi = useTags(initialTags, initialNoteTagLinks)
+  const tasksApi = useTasks(initialTasks)
+
+  const view = useUiStore((s) => s.view)
+  const listFilter = useUiStore((s) => s.listFilter)
+  const selectedNoteId = useUiStore((s) => s.selectedNoteId)
+  const focusMode = useUiStore((s) => s.focusMode)
+  const searchQuery = useUiStore((s) => s.searchQuery)
+  const setView = useUiStore((s) => s.setView)
+  const setListFilter = useUiStore((s) => s.setListFilter)
+  const selectNote = useUiStore((s) => s.selectNote)
+  const setFocusMode = useUiStore((s) => s.setFocusMode)
+  const setSearchQuery = useUiStore((s) => s.setSearchQuery)
+
+  // open = barra lateral aberta no desktop (Ctrl/⌘ B alterna; no celular vira gaveta).
+  const { isMobile, setOpenMobile, open: sidebarOpen } = useSidebar()
+
+  const { notes, createNote, updateContent, flushNote, setFavorite, setPinned, moveNote, trashNote } =
+    notesApi
+  const { folders } = foldersApi
+  const { tags, noteIdsByTagId, getTagsForNote, addTagToNote } = tagsApi
+
+  // ── Dados derivados ──────────────────────────────────────────────────────────
+  const sortedNotes = useMemo(() => sortNotes(notes), [notes])
+
+  const folderCounts = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const n of notes) if (n.folderId) map.set(n.folderId, (map.get(n.folderId) ?? 0) + 1)
+    return map
+  }, [notes])
+
+  const tagCounts = useMemo(() => {
+    const active = new Set(notes.map((n) => n.id))
+    const map = new Map<string, number>()
+    for (const [tagId, ids] of noteIdsByTagId) {
+      let count = 0
+      for (const id of ids) if (active.has(id)) count++
+      map.set(tagId, count)
+    }
+    return map
+  }, [notes, noteIdsByTagId])
+
+  const favoritesCount = useMemo(() => notes.filter((n) => n.isFavorite).length, [notes])
+  const openTasks = useMemo(() => tasksApi.tasks.filter((t) => !t.isDone).length, [tasksApi.tasks])
+
+  const visibleNotes = useMemo(() => {
+    switch (listFilter.kind) {
+      case 'favorites':
+        return sortedNotes.filter((n) => n.isFavorite)
+      case 'folder':
+        return sortedNotes.filter((n) => n.folderId === listFilter.id)
+      case 'tag': {
+        const ids = noteIdsByTagId.get(listFilter.id)
+        return ids ? sortedNotes.filter((n) => ids.has(n.id)) : []
+      }
+      default:
+        return sortedNotes
+    }
+  }, [sortedNotes, listFilter, noteIdsByTagId])
+
+  const { listTitle, emptyText } = useMemo(() => {
+    switch (listFilter.kind) {
+      case 'favorites':
+        return { listTitle: 'Favoritas', emptyText: 'Nenhuma favorita. Use a estrela no topo da nota.' }
+      case 'folder':
+        return {
+          listTitle: folders.find((f) => f.id === listFilter.id)?.name ?? 'Pasta',
+          emptyText: 'Pasta vazia. Arraste notas para cá ou crie uma nova.',
+        }
+      case 'tag':
+        return {
+          listTitle: `#${tags.find((t) => t.id === listFilter.id)?.name ?? 'tag'}`,
+          emptyText: 'Nenhuma nota com esta tag.',
+        }
+      default:
+        return { listTitle: `Notas de ${user.name}`, emptyText: 'Nenhuma nota ainda.' }
+    }
+  }, [listFilter, folders, tags, user.name])
+
+  const selectedNote = useMemo(
+    () => notes.find((n) => n.id === selectedNoteId) ?? null,
+    [notes, selectedNoteId]
+  )
+  const selectedNoteTags = useMemo(
+    () => (selectedNoteId ? getTagsForNote(selectedNoteId) : []),
+    [getTagsForNote, selectedNoteId]
+  )
+
+  const tagNamesOf = useCallback(
+    (noteId: string) => getTagsForNote(noteId).map((t) => t.name),
+    [getTagsForNote]
+  )
+
+  // ── Ações ────────────────────────────────────────────────────────────────────
+  const closeMobileNav = useCallback(() => {
+    if (isMobile) setOpenMobile(false)
+  }, [isMobile, setOpenMobile])
+
+  const handleSelectNote = useCallback(
+    (id: string) => {
+      const current = useUiStore.getState().selectedNoteId
+      if (current && current !== id) flushNote(current)
+      selectNote(id)
+    },
+    [flushNote, selectNote]
+  )
+
+  const handleOpenNote = useCallback(
+    (id: string) => {
+      handleSelectNote(id)
+      setListFilter({ kind: 'all' })
+    },
+    [handleSelectNote, setListFilter]
+  )
+
+  const handleCreateNote = useCallback(() => {
+    const state = useUiStore.getState()
+    if (state.selectedNoteId) flushNote(state.selectedNoteId)
+
+    // A nota nasce no recorte que está aberto: na pasta, com a tag, como favorita.
+    const filter = state.view === 'notes' ? state.listFilter : ({ kind: 'all' } as ListFilter)
+    const note = createNote(filter.kind === 'folder' ? filter.id : null)
+    if (filter.kind === 'tag') {
+      const tag = tags.find((t) => t.id === filter.id)
+      if (tag) addTagToNote(note.id, tag.name)
+    }
+    if (filter.kind === 'favorites') setFavorite(note.id, true)
+
+    state.requestFocus(note.id)
+    selectNote(note.id)
+    if (state.view !== 'notes') setView('notes')
+  }, [flushNote, createNote, tags, addTagToNote, setFavorite, selectNote, setView])
+
+  const handleTrash = useCallback(
+    (id: string) => {
+      const note = notes.find((n) => n.id === id)
+      trashNote(id)
+      if (useUiStore.getState().selectedNoteId === id) selectNote(null)
+      toast('Nota movida para a lixeira', {
+        description: note?.title ? `"${note.title}"` : undefined,
+        action: {
+          label: 'Desfazer',
+          onClick: () => {
+            if (note) {
+              qc.setQueryData<Note[]>(queryKeys.notes.list(), (prev = []) => [
+                { ...note, deletedAt: null },
+                ...prev.filter((n) => n.id !== id),
+              ])
+            }
+            mutate(qc, mutationKeys.notes.restore, { id })
+          },
+        },
+      })
+    },
+    [notes, trashNote, selectNote, qc]
+  )
+
+  const handleChangeFilter = useCallback(
+    (filter: ListFilter) => {
+      setListFilter(filter)
+      closeMobileNav()
+    },
+    [setListFilter, closeMobileNav]
+  )
+
+  const toggleFocusMode = useCallback(
+    () => setFocusMode(!useUiStore.getState().focusMode),
+    [setFocusMode]
+  )
+
+  const handleCreateTask = useCallback(
+    (title: string, dueAt: Date | null) => {
+      tasksApi.createTask(title, dueAt)
+    },
+    [tasksApi]
+  )
+
+  // ── Atalhos de teclado ───────────────────────────────────────────────────────
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const mod = e.metaKey || e.ctrlKey
+      if (mod && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setFocusMode(false)
+        setView('search')
+      } else if (mod && e.altKey && e.code === 'KeyN') {
+        e.preventDefault()
+        handleCreateNote()
+      } else if (e.key === 'Escape' && useUiStore.getState().focusMode) {
+        setFocusMode(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [setView, setFocusMode, handleCreateNote])
+
+  // Modo foco só faz sentido com uma nota aberta.
+  const inFocus = focusMode && !isMobile && selectedNote !== null && (view === 'notes' || view === 'search')
+
+  const editor = (
+    <NoteEditor
+      note={selectedNote}
+      folders={folders}
+      noteTags={selectedNoteTags}
+      focusMode={inFocus}
+      onChangeContent={updateContent}
+      onFlush={flushNote}
+      onMove={moveNote}
+      onSetFavorite={setFavorite}
+      onSetPinned={setPinned}
+      onTrash={handleTrash}
+      onAddTag={tagsApi.addTagToNote}
+      onRemoveTag={tagsApi.removeTagFromNote}
+      tagSuggestions={tagsApi.suggestionsForNote}
+      onToggleFocusMode={toggleFocusMode}
+      onBack={() => selectNote(null)}
+    />
+  )
+
+  let content: React.ReactNode
+  switch (view) {
+    case 'search':
+      content = (
+        <>
+          {!inFocus && (
+            <SearchPanel
+              notes={sortedNotes}
+              query={searchQuery}
+              selectedId={selectedNoteId}
+              tagNamesOf={tagNamesOf}
+              onQueryChange={setSearchQuery}
+              onSelectNote={handleSelectNote}
+              onClose={() => setView('notes')}
+              className={selectedNote ? 'hidden md:flex' : undefined}
+            />
+          )}
+          {editor}
+        </>
+      )
+      break
+    case 'trash':
+      content = <TrashView />
+      break
+    case 'tasks':
+      content = (
+        <TasksView
+          tasks={tasksApi.tasks}
+          notes={notes}
+          onCreate={handleCreateTask}
+          onUpdate={tasksApi.updateTask}
+          onDelete={tasksApi.deleteTask}
+          onOpenNote={handleOpenNote}
+        />
+      )
+      break
+    case 'calendar':
+      content = (
+        <CalendarView
+          tasks={tasksApi.tasks}
+          onCreate={handleCreateTask}
+          onUpdate={tasksApi.updateTask}
+          onDelete={tasksApi.deleteTask}
+        />
+      )
+      break
+    case 'settings':
+      content = <SettingsView user={user} />
+      break
+    default:
+      content = (
+        <>
+          {!inFocus && (
+            <NoteList
+              title={listTitle}
+              notes={visibleNotes}
+              selectedId={selectedNoteId}
+              emptyText={emptyText}
+              onSelectNote={handleSelectNote}
+              onCreateNote={handleCreateNote}
+              className={selectedNote ? 'hidden md:flex' : undefined}
+            />
+          )}
+          {editor}
+        </>
+      )
+  }
+
+  const selectedFolderId = listFilter.kind === 'folder' ? listFilter.id : null
+  const selectedTagId = listFilter.kind === 'tag' ? listFilter.id : null
+
+  return (
+    <>
+      {!inFocus && (isMobile || sidebarOpen) && (
+        <NavSidebar
+          view={view}
+          listFilter={listFilter}
+          user={user}
+          counts={{ all: notes.length, favorites: favoritesCount, openTasks }}
+          onChangeView={setView}
+          onChangeFilter={handleChangeFilter}
+          onCreateNote={handleCreateNote}
+          folders={
+            <FolderList
+              folders={folders}
+              counts={folderCounts}
+              selectedId={view === 'notes' ? selectedFolderId : null}
+              onCreate={foldersApi.createFolder}
+              onRename={foldersApi.renameFolder}
+              onSetColor={foldersApi.setFolderColor}
+              onDelete={foldersApi.deleteFolder}
+              onSelect={(id) => handleChangeFilter({ kind: 'folder', id })}
+              onMoveNote={moveNote}
+              onReorder={foldersApi.reorderFolders}
+            />
+          }
+          tags={
+            <TagList
+              tags={tags}
+              counts={tagCounts}
+              selectedId={view === 'notes' ? selectedTagId : null}
+              onSelect={(id) => handleChangeFilter({ kind: 'tag', id })}
+              onRename={tagsApi.renameTag}
+              onDelete={tagsApi.deleteTag}
+            />
+          }
+        />
+      )}
+
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {isMobile && (
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
+            <SidebarTrigger className="size-8" />
+            <span className="truncate text-sm font-medium text-foreground">
+              {view === 'notes' ? listTitle : viewTitles[view]}
+            </span>
+          </div>
+        )}
+        <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">{content}</div>
+      </main>
+    </>
+  )
+}

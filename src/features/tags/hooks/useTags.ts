@@ -1,36 +1,38 @@
 'use client'
 
 import { useCallback, useMemo } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { newId } from '@/lib/id'
+import { mutate } from '@/lib/mutate'
 import { mutationKeys, queryKeys } from '@/lib/query-keys'
-import type { AddTagToNoteVars, RemoveTagFromNoteVars } from '../query'
-import * as actions from '../server/actions'
+import { useUiStore } from '@/stores/ui-store'
+import { byTagName, fetchTagLinks, fetchTags } from '../query'
 import type { NoteTagLink, Tag } from '../types'
 
-function normalizeName(raw: string): string {
-  return raw.trim().replace(/^#/, '').trim()
+const EMPTY_TAGS: Tag[] = []
+const EMPTY_LINKS: NoteTagLink[] = []
+const NO_TAGS: Tag[] = []
+
+export function normalizeTagName(raw: string): string {
+  return raw.trim().replace(/^#+/, '').trim()
 }
 
-export function useTags(initialTags: Tag[], initialLinks: NoteTagLink[]) {
-  const { data: tags = [] } = useQuery({
+export function useTags(initialTags?: Tag[], initialLinks?: NoteTagLink[]) {
+  const qc = useQueryClient()
+
+  const { data: tags = EMPTY_TAGS } = useQuery({
     queryKey: queryKeys.tags.list(),
-    queryFn: () => actions.listTags(),
+    queryFn: ({ signal }) => fetchTags(qc, signal),
     initialData: initialTags,
+    initialDataUpdatedAt: 0,
   })
 
-  const { data: links = [] } = useQuery({
+  const { data: links = EMPTY_LINKS } = useQuery({
     queryKey: queryKeys.tags.links(),
-    queryFn: () => actions.listNoteTagLinks(),
+    queryFn: ({ signal }) => fetchTagLinks(qc, signal),
     initialData: initialLinks,
-  })
-
-  const addMut = useMutation<void, Error, AddTagToNoteVars>({
-    mutationKey: mutationKeys.tags.addToNote,
-  })
-  const removeMut = useMutation<void, Error, RemoveTagFromNoteVars>({
-    mutationKey: mutationKeys.tags.removeFromNote,
+    initialDataUpdatedAt: 0,
   })
 
   const tagsByNoteId = useMemo(() => {
@@ -44,53 +46,80 @@ export function useTags(initialTags: Tag[], initialLinks: NoteTagLink[]) {
       list.push(tag)
       map.set(link.noteId, list)
     }
-
-    for (const [noteId, list] of map) {
-      list.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-      map.set(noteId, list)
-    }
-
+    for (const list of map.values()) list.sort(byTagName)
     return map
   }, [tags, links])
 
+  /** ids das notas de cada tag (para filtro e contagem). */
+  const noteIdsByTagId = useMemo(() => {
+    const map = new Map<string, Set<string>>()
+    for (const link of links) {
+      const set = map.get(link.tagId) ?? new Set<string>()
+      set.add(link.noteId)
+      map.set(link.tagId, set)
+    }
+    return map
+  }, [links])
+
   const getTagsForNote = useCallback(
-    (noteId: string) => tagsByNoteId.get(noteId) ?? [],
+    (noteId: string) => tagsByNoteId.get(noteId) ?? NO_TAGS,
     [tagsByNoteId]
   )
 
   const addTagToNote = useCallback(
     (noteId: string, rawName: string) => {
-      const name = normalizeName(rawName)
-      if (!name) return false
+      const name = normalizeTagName(rawName)
+      if (!name || name.length > 40) return false
 
-      const existingOnNote = getTagsForNote(noteId)
-      if (existingOnNote.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
-        return false
-      }
+      const lower = name.toLowerCase()
+      if (getTagsForNote(noteId).some((t) => t.name.toLowerCase() === lower)) return false
 
-      const existing = tags.find((t) => t.name.toLowerCase() === name.toLowerCase())
-      addMut.mutate({
+      const existing = tags.find((t) => t.name.toLowerCase() === lower)
+      mutate(qc, mutationKeys.tags.addToNote, {
         noteId,
         tagId: existing?.id ?? newId(),
         name: existing?.name ?? name,
       })
       return true
     },
-    [addMut, getTagsForNote, tags]
+    [qc, getTagsForNote, tags]
   )
 
   const removeTagFromNote = useCallback(
-    (noteId: string, tagId: string) => {
-      removeMut.mutate({ noteId, tagId })
-    },
-    [removeMut]
+    (noteId: string, tagId: string) => mutate(qc, mutationKeys.tags.removeFromNote, { noteId, tagId }),
+    [qc]
   )
 
-  /** Tags do usuário que ainda não estão na nota (para sugestões). */
+  /** Renomeia; devolve mensagem de erro se o nome for inválido ou já existir. */
+  const renameTag = useCallback(
+    (id: string, rawName: string): string | null => {
+      const name = normalizeTagName(rawName)
+      if (!name) return 'Informe um nome.'
+      if (name.length > 40) return 'Tag muito longa.'
+      const lower = name.toLowerCase()
+      if (tags.some((t) => t.id !== id && t.name.toLowerCase() === lower)) {
+        return 'Já existe uma tag com esse nome.'
+      }
+      mutate(qc, mutationKeys.tags.rename, { id, name })
+      return null
+    },
+    [qc, tags]
+  )
+
+  const deleteTag = useCallback(
+    (id: string) => {
+      const { listFilter, setListFilter } = useUiStore.getState()
+      if (listFilter.kind === 'tag' && listFilter.id === id) setListFilter({ kind: 'all' })
+      mutate(qc, mutationKeys.tags.delete, { id })
+    },
+    [qc]
+  )
+
+  /** Tags do usuário que ainda não estão na nota (sugestões do campo de tag). */
   const suggestionsForNote = useCallback(
     (noteId: string, query: string) => {
       const onNote = new Set(getTagsForNote(noteId).map((t) => t.id))
-      const q = normalizeName(query).toLowerCase()
+      const q = normalizeTagName(query).toLowerCase()
       return tags
         .filter((t) => !onNote.has(t.id))
         .filter((t) => !q || t.name.toLowerCase().includes(q))
@@ -99,11 +128,26 @@ export function useTags(initialTags: Tag[], initialLinks: NoteTagLink[]) {
     [getTagsForNote, tags]
   )
 
-  return {
-    tags,
-    getTagsForNote,
-    addTagToNote,
-    removeTagFromNote,
-    suggestionsForNote,
-  }
+  return useMemo(
+    () => ({
+      tags,
+      noteIdsByTagId,
+      getTagsForNote,
+      addTagToNote,
+      removeTagFromNote,
+      renameTag,
+      deleteTag,
+      suggestionsForNote,
+    }),
+    [
+      tags,
+      noteIdsByTagId,
+      getTagsForNote,
+      addTagToNote,
+      removeTagFromNote,
+      renameTag,
+      deleteTag,
+      suggestionsForNote,
+    ]
+  )
 }
