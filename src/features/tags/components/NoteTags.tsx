@@ -6,8 +6,8 @@ import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Tag } from '../types'
 
+/** O pai remonta este componente (key) ao trocar de nota, o que zera o campo. */
 interface NoteTagsProps {
-  noteId: string
   tags: Tag[]
   suggestions: Tag[]
   onAdd: (name: string) => boolean
@@ -16,7 +16,6 @@ interface NoteTagsProps {
 }
 
 export default function NoteTags({
-  noteId,
   tags,
   suggestions,
   onAdd,
@@ -28,14 +27,6 @@ export default function NoteTags({
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listId = useId()
-
-  // Ao trocar de nota, fecha o input.
-  useEffect(() => {
-    setOpen(false)
-    setValue('')
-    onQueryChange('')
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- só reage a noteId
-  }, [noteId])
 
   useEffect(() => {
     if (open) inputRef.current?.focus()

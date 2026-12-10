@@ -165,8 +165,9 @@ export default function NoteEditor({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={focusMode ? 'mx-auto w-full max-w-3xl px-6 pt-8 pb-24' : 'w-full px-3 pt-5 pb-20'}>
+          {/* key: trocar de nota remonta a barra e zera o campo de tag. */}
           <NoteMetaBar
-            noteId={id}
+            key={id}
             updatedAt={note.updatedAt}
             createdAt={note.createdAt}
             tags={noteTags}

@@ -15,6 +15,8 @@ export class ApiError extends Error {
 export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal, headers: { accept: 'application/json' } })
   if (res.status === 401) {
+    // Fora de componente (sem router) e de propósito com recarga: descarta o estado em memória.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign('/login')
     throw new ApiError(401)
   }

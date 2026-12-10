@@ -8,7 +8,6 @@ import type { Tag } from '@/features/tags/types'
 import { formatRelativePast, formatShortDate } from '../utils'
 
 interface NoteMetaBarProps {
-  noteId: string
   updatedAt: Date | string
   createdAt: Date | string
   tags: Tag[]
@@ -18,7 +17,6 @@ interface NoteMetaBarProps {
 }
 
 export default function NoteMetaBar({
-  noteId,
   updatedAt,
   createdAt,
   tags,
@@ -43,7 +41,6 @@ export default function NoteMetaBar({
         ·
       </span>
       <NoteTags
-        noteId={noteId}
         tags={tags}
         suggestions={suggestions}
         onAdd={onAddTag}
