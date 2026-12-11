@@ -42,8 +42,12 @@ function hint(error: { code?: string; message?: string }, host: string): string 
   if (code === '28P01' || /password authentication failed/i.test(message)) {
     return 'Senha errada. Ela é a do banco (Project Settings › Database › Reset database password), não a da sua conta do Supabase. Caracteres especiais na senha precisam ir codificados na URL (ex.: @ vira %40).'
   }
-  if (/tenant or user not found/i.test(message)) {
-    return 'No pooler o usuário é "postgres.<id do projeto>", não só "postgres". Copie a URL do "Session pooler" do painel.'
+  if (/tenant.*not found/i.test(message)) {
+    return (
+      'O pooler não achou o seu projeto neste endereço. Copie a URL exata do "Session pooler" (botão Connect no topo do painel): ' +
+      'o começo do host (aws-0 ou aws-1) e a região precisam ser os do projeto, e o usuário é "postgres.<id do projeto>". ' +
+      'Se o site já funciona, o host do DATABASE_URL é o mesmo (só muda a porta, 6543 → 5432). Confira também se o projeto não está pausado.'
+    )
   }
   if (code === 'ECONNREFUSED') return 'Conexão recusada: confira a porta (5432) e o endereço.'
   return null
