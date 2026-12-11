@@ -87,7 +87,7 @@ Acesse [http://localhost:3000](http://localhost:3000).
 | Variável | Onde achar |
 |---|---|
 | `DATABASE_URL` | Supabase › Project Settings › Database › *Transaction pooler* (porta 6543) |
-| `DIRECT_URL` | Mesma tela, *Direct connection* (porta 5432) — usada só pelas migrations |
+| `DIRECT_URL` | Mesma tela, *Direct connection* (porta 5432) — usada só pelas migrations. Ela só funciona por IPv6: se a sua rede não tiver, use a do *Session pooler* (também porta 5432) |
 | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Project Settings › API |
 | `NEXT_PUBLIC_SITE_URL` | URL pública do site (produção). Vazia em desenvolvimento |
 
@@ -142,7 +142,7 @@ values ('<id do usuário>', 'pro', 'trialing', now() + interval '14 days');
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
 | `npm test` / `npm run test:watch` | Testes (Vitest) |
 | `npm run db:generate` | Gera migration a partir de `src/server/db/schema.ts` |
-| `npm run db:migrate` | Aplica as migrations (usa `DIRECT_URL`) |
+| `npm run db:migrate` | Aplica as migrations (usa `DIRECT_URL`); em caso de erro, mostra o motivo e uma dica |
 | `npm run db:studio` | Drizzle Studio |
 | `npm run db:seed -- <user-id>` | Cria notas de exemplo para um usuário |
 
