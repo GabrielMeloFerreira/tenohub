@@ -114,6 +114,7 @@ Acesse [http://localhost:3000](http://localhost:3000).
 | `NEXT_PUBLIC_SITE_URL` | URL pública do site (produção). Vazia em desenvolvimento |
 | `ANTHROPIC_API_KEY` | Chave da API da Anthropic (IA). Crie em platform.claude.com › API keys. Sem ela, o menu da IA avisa que não está ligada e nada é cobrado |
 | `AI_MODEL` | Opcional. Modelo da IA (padrão `claude-opus-5-6`). Ver **IA** abaixo |
+| `ANDROID_PACKAGE_NAME` / `ANDROID_SHA256_FINGERPRINTS` | Opcionais. App Android na Play Store (TWA): nome do pacote e impressões SHA-256 do certificado (separadas por vírgula). Servem o `/.well-known/assetlinks.json` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Project Settings › API › `service_role`. **Só no servidor**, nunca com `NEXT_PUBLIC_`. Usada pelas imagens do link compartilhado e para excluir a conta (sem ela, o link abre sem as imagens e excluir a conta fica indisponível) |
 
 ### Configuração do Supabase
@@ -191,6 +192,12 @@ Em produção (HTTPS), o navegador oferece instalar o Tenohub:
 - **iPhone / iPad**: Safari › Compartilhar › *Adicionar à Tela de Início*.
 
 O service worker (`public/sw.js`) só é registrado em produção. Ele guarda a página do app para abrir offline (os dados já ficam no IndexedDB) e é limpo no logout.
+
+### App nas lojas (Play Store e App Store)
+
+- **Android (Play Store)**: o caminho indicado pelo Google para PWA é uma **Trusted Web Activity**, gerada com o [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap) (`npx @bubblewrap/cli init --manifest https://SEU-SITE/manifest.webmanifest`). O app abre o site em tela cheia; para isso o site prova que é dele pelo `/.well-known/assetlinks.json` (configure as duas variáveis `ANDROID_*`). Conta de desenvolvedor: US$ 25 uma vez. Conta pessoal nova precisa de um teste fechado com 12 pessoas por 14 dias antes de publicar.
+- **iPhone (App Store)**: não aceita PWA direto; precisa de um app nativo "por fora" (ex.: Capacitor) com algo a mais que o site (notificações nativas, widgets, compartilhar). Como o login com Google existe, a Apple exige também "Entrar com a Apple" (ou equivalente). Excluir a conta dentro do app já existe. Conta: US$ 99 por ano.
+- **Pagamento dentro dos apps**: assinatura vendida dentro do app normalmente passa pela loja (Apple e Google ficam com parte). Nos EUA e em alguns outros países já dá para mandar a pessoa pagar no site; as regras e taxas mudam por país e estão mudando rápido, então confira antes de publicar.
 
 ### Pagamento do Pro (Stripe)
 
