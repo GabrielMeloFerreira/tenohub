@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type View = 'notes' | 'search' | 'trash' | 'tasks' | 'calendar' | 'settings' | 'pro'
+export type View = 'notes' | 'search' | 'trash' | 'tasks' | 'calendar' | 'stats' | 'settings' | 'pro'
 
 /** Como a tela de tarefas mostra as tarefas. Lembrada entre visitas (localStorage). */
 export type TaskView = 'list' | 'board' | 'timeline'
@@ -94,6 +94,7 @@ export type SettingsSection =
   | 'perfil'
   | 'aparencia'
   | 'notificacoes'
+  | 'calendario'
   | 'aplicativo'
   | 'plano'
   | 'dados'
@@ -120,6 +121,9 @@ type UiState = {
   focusRequest: string | null
   /** Tarefa aberta no painel de detalhes (tarefas e calendário). */
   openTaskId: string | null
+  /** Galeria de modelos aberta (e em qual aba). */
+  templateGallery: 'note' | 'task' | null
+  setTemplateGallery: (kind: 'note' | 'task' | null) => void
   /** Paleta de comandos (Ctrl/⌘ K). */
   paletteOpen: boolean
   /** Lista de notas recolhida (desktop), para o editor ocupar a tela. */
@@ -165,6 +169,7 @@ const initial = {
   searchQuery: '',
   focusRequest: null as string | null,
   openTaskId: null as string | null,
+  templateGallery: null as 'note' | 'task' | null,
   paletteOpen: false,
   noteListCollapsed: false,
   noteWidth: 'centered' as NoteWidth,
@@ -203,6 +208,7 @@ export const useUiStore = create<UiState>((set) => ({
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   requestFocus: (focusRequest) => set({ focusRequest }),
   setOpenTaskId: (openTaskId) => set({ openTaskId }),
+  setTemplateGallery: (templateGallery) => set({ templateGallery }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   setNoteListCollapsed: (noteListCollapsed) => {
     store(NOTE_LIST_KEY, noteListCollapsed ? '1' : '0')

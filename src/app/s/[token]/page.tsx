@@ -8,6 +8,8 @@ import { docToHtml } from '@/features/notes/export/html'
 import { getSharedNote } from '@/features/notes/server/queries'
 import { SHARE_TOKEN_RE } from '@/features/notes/server/schema'
 import '@/features/notes/editor.css'
+import { sharedAccess } from '@/features/notes/server/share-access'
+import PasswordForm from './PasswordForm'
 import SpoilerReveal from './SpoilerReveal'
 
 type Props = { params: Promise<{ token: string }> }
@@ -18,6 +20,10 @@ const loadNote = cache(async (token: string) => (SHARE_TOKEN_RE.test(token) ? ge
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const note = await loadNote((await params).token)
   if (!note) return { title: 'Nota não encontrada · Tenohub', robots: { index: false, follow: false } }
+  // Protegida ou vencida: não revela título nem trecho.
+  if (note.passwordHash || note.expiresAt) {
+    return { title: 'Nota compartilhada · Tenohub', robots: { index: false, follow: false } }
+  }
   const title = note.title || 'Nota sem título'
   const description = note.plainText.replace(/\s+/g, ' ').trim().slice(0, 160) || undefined
   return {
@@ -37,6 +43,20 @@ export default async function SharedNotePage({ params }: Props) {
   const { token } = await params
   const note = await loadNote(token)
   if (!note) notFound()
+
+  const access = await sharedAccess(token, note)
+  if (access === 'expired') {
+    return (
+      <Gate title="Este link expirou" text="Quem compartilhou definiu uma validade para ele. Peça um link novo para a pessoa." />
+    )
+  }
+  if (access === 'password') {
+    return (
+      <Gate title="Nota protegida" text="Digite a senha que a pessoa passou para você.">
+        <PasswordForm token={token} />
+      </Gate>
+    )
+  }
 
   const html = docToHtml(note.content, { imageUrl: (id) => `/s/${token}/imagens/${id}` })
   const updated = note.updatedAt.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -76,6 +96,23 @@ export default async function SharedNotePage({ params }: Props) {
           </span>
         </div>
       </footer>
+    </div>
+  )
+}
+
+/** Página de aviso do link (vencido ou com senha), no mesmo visual da nota. */
+function Gate({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex min-h-svh flex-col items-center justify-center bg-background px-4">
+      <Link href="/" className="mb-8 inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+        <Image src="/icon.svg" alt="" width={20} height={20} unoptimized />
+        Tenohub
+      </Link>
+      <main className="w-full max-w-sm animate-rise rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
+        <h1 className="font-serif text-2xl text-foreground">{title}</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">{text}</p>
+        {children}
+      </main>
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Pause, Play, Square, Timer } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { FocusSoundButton } from './FocusSound'
 import {
   completeFocus,
   focusStore,
@@ -78,40 +79,44 @@ export default function FocusPanel({ compact = false }: { compact?: boolean }) {
       <div className="h-0.5 bg-muted">
         <div className="h-full bg-emerald-500 transition-[width] duration-1000" style={{ width: `${progress * 100}%` }} />
       </div>
-      <div className="flex items-center gap-2.5 px-3 py-2.5">
-        <div className="min-w-0 flex-1">
+      {/* Duas linhas: estado e tempo em cima; tarefa e controles embaixo. */}
+      <div className="flex flex-col gap-1 px-3 py-2">
+        <div className="flex items-center gap-2">
           <p
             className={cn(
-              'flex items-center gap-1.5 text-xs font-semibold',
+              'flex flex-1 items-center gap-1.5 text-xs font-semibold whitespace-nowrap',
               paused ? 'text-muted-foreground' : 'text-emerald-600 dark:text-emerald-400'
             )}
           >
             <span className={cn('size-1.5 rounded-full', paused ? 'bg-muted-foreground' : 'animate-pulse bg-emerald-500')} />
             {paused ? 'Foco pausado' : 'Em foco'}
           </p>
-          <p className="truncate text-[11px] text-muted-foreground" title={session.taskTitle}>
+          <span className="font-mono text-sm font-semibold text-foreground tabular-nums" role="timer" aria-live="off">
+            {formatClock(remaining)}
+          </span>
+        </div>
+        <div className="flex items-center gap-1">
+          <p className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground" title={session.taskTitle}>
             {session.taskTitle}
           </p>
+          <FocusSoundButton />
+          <button
+            type="button"
+            onClick={paused ? resumeFocus : pauseFocus}
+            aria-label={paused ? 'Continuar foco' : 'Pausar foco'}
+            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            {paused ? <Play size={14} /> : <Pause size={14} />}
+          </button>
+          <button
+            type="button"
+            onClick={() => stopFocus(qc)}
+            aria-label="Encerrar foco"
+            className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Square size={13} />
+          </button>
         </div>
-        <span className="font-mono text-sm font-semibold text-foreground tabular-nums" role="timer" aria-live="off">
-          {formatClock(remaining)}
-        </span>
-        <button
-          type="button"
-          onClick={paused ? resumeFocus : pauseFocus}
-          aria-label={paused ? 'Continuar foco' : 'Pausar foco'}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          {paused ? <Play size={14} /> : <Pause size={14} />}
-        </button>
-        <button
-          type="button"
-          onClick={() => stopFocus(qc)}
-          aria-label="Encerrar foco"
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-        >
-          <Square size={13} />
-        </button>
       </div>
     </div>
   )

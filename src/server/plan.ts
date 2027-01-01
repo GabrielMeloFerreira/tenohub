@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 
 import { db } from '@/server/db'
 import { proGrants, subscriptions } from '@/server/db/schema'
@@ -49,6 +49,23 @@ async function courtesyOf(user: PlanUser): Promise<{ until: Date | null } | null
   if (!grant) return null
   if (grant.expiresAt && grant.expiresAt.getTime() < Date.now()) return null
   return { until: grant.expiresAt }
+}
+
+/**
+ * Plano de alguém que não está logado nesta requisição (ex.: o calendário .ics, aberto
+ * pelo Google). O e-mail (para a cortesia) vem do schema auth do Supabase.
+ */
+export async function getPlanForUserId(userId: string): Promise<Plan> {
+  let user: PlanUser = { id: userId }
+  try {
+    const rows = await db.execute<{ email: string | null; email_confirmed_at: string | null }>(
+      sql`select email, email_confirmed_at from auth.users where id = ${userId} limit 1`
+    )
+    if (rows[0]) user = { id: userId, email: rows[0].email, email_confirmed_at: rows[0].email_confirmed_at }
+  } catch {
+    // Sem acesso ao schema auth: vale só a assinatura.
+  }
+  return getPlan(user)
 }
 
 /** Como o Pro foi pago e até quando vale (tela do Pro). */

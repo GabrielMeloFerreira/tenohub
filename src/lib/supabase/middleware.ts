@@ -43,6 +43,8 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/auth') ||
     pathname.startsWith('/forgot-password') ||
     pathname.startsWith('/s/') ||
+    // /cal/<token>.ics: calendário assinado no Google/Apple/Outlook (o token é a chave).
+    pathname.startsWith('/cal/') ||
     pathname.startsWith('/api/cron/') ||
     pathname.startsWith('/api/webhooks/') ||
     pathname === '/api/health'

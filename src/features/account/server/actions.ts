@@ -10,7 +10,10 @@ import { createClient } from '@/lib/supabase/server'
 import { requireUser } from '@/server/auth'
 import { db } from '@/server/db'
 import {
+  addonSubscriptions,
+  aiUsage,
   billingGrants,
+  calendarFeeds,
   feedback,
   focusSessions,
   folders,
@@ -21,6 +24,7 @@ import {
   taskAutomations,
   taskColumns,
   tasks,
+  templates,
   userPreferences,
 } from '@/server/db/schema'
 import { deleteAccountSchema, feedbackSchema, FEEDBACK_PER_HOUR, type FeedbackInput } from './schema'
@@ -86,12 +90,15 @@ export async function deleteAccount(input: { confirm: string }): Promise<ActionR
   // 1) Assinatura no cartão: cancela no Stripe (se falhar, para tudo: melhor não apagar a
   // conta e deixar a cobrança correndo).
   const [sub] = await db.select().from(subscriptions).where(eq(subscriptions.userId, user.id)).limit(1)
-  const liveCard = sub?.externalId?.startsWith('sub_') && (sub.status === 'active' || sub.status === 'trialing')
-  if (liveCard) {
+  const [aiSub] = await db.select().from(addonSubscriptions).where(eq(addonSubscriptions.userId, user.id))
+  const liveCards = [sub, aiSub]
+    .filter((s) => s?.externalId?.startsWith('sub_') && (s.status === 'active' || s.status === 'trialing'))
+    .map((s) => s!.externalId!)
+  if (liveCards.length > 0) {
     const stripe = getStripe()
     try {
       if (!stripe) throw new Error('Stripe não configurado')
-      await stripe.subscriptions.cancel(sub!.externalId!)
+      for (const id of liveCards) await stripe.subscriptions.cancel(id)
     } catch (e) {
       console.error('[conta] falha ao cancelar a assinatura:', e)
       return fail('unavailable', 'Não foi possível cancelar sua assinatura agora. Nada foi apagado; tente de novo.')
@@ -120,6 +127,11 @@ export async function deleteAccount(input: { confirm: string }): Promise<ActionR
     await tx.delete(billingGrants).where(eq(billingGrants.userId, user.id))
     await tx.delete(subscriptions).where(eq(subscriptions.userId, user.id))
     await tx.delete(feedback).where(eq(feedback.userId, user.id))
+    // note_versions e share_settings vão junto com as notas (cascade).
+    await tx.delete(templates).where(eq(templates.userId, user.id))
+    await tx.delete(calendarFeeds).where(eq(calendarFeeds.userId, user.id))
+    await tx.delete(aiUsage).where(eq(aiUsage.userId, user.id))
+    await tx.delete(addonSubscriptions).where(eq(addonSubscriptions.userId, user.id))
   })
 
   // 4) Login.

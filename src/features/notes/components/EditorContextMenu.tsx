@@ -23,8 +23,10 @@ import {
   Strikethrough,
   TextCursorInput,
   Underline,
+  Sparkles,
   WandSparkles,
 } from 'lucide-react'
+import { AI_ACTION_LABELS, type AiAction } from '@/features/ai/catalog'
 
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { MenuItem, MenuSeparator, MenuSubContent, MenuSubmenu, MenuSubmenuTrigger } from '@/components/ui/menu'
@@ -40,7 +42,16 @@ function Shortcut({ keys }: { keys: string }) {
  * Botão direito dentro da nota: recortar/copiar/colar, formatar a seleção e transformar
  * o bloco. Com Shift, abre o menu do navegador (ex.: correção ortográfica).
  */
-export default function EditorContextMenu({ editor, children }: { editor: Editor | null; children: React.ReactNode }) {
+export default function EditorContextMenu({
+  editor,
+  onAi,
+  children,
+}: {
+  editor: Editor | null
+  /** IA sobre o trecho selecionado. */
+  onAi?: (action: AiAction, opts?: { language?: string }) => void
+  children: React.ReactNode
+}) {
   if (!editor) return children
   const mod = modKey()
 
@@ -100,6 +111,26 @@ export default function EditorContextMenu({ editor, children }: { editor: Editor
           Selecionar tudo
           <Shortcut keys={`${mod} A`} />
         </MenuItem>
+
+        {hasSelection && onAi && (
+          <>
+            <MenuSeparator />
+            <MenuSubmenu>
+              <MenuSubmenuTrigger>
+                <Sparkles />
+                IA
+              </MenuSubmenuTrigger>
+              <MenuSubContent>
+                {(['improve', 'fix', 'shorter', 'summarize'] as const).map((action) => (
+                  <MenuItem key={action} onClick={() => onAi(action)}>
+                    {AI_ACTION_LABELS[action]}
+                  </MenuItem>
+                ))}
+                <MenuItem onClick={() => onAi('translate', { language: 'inglês' })}>Traduzir para inglês</MenuItem>
+              </MenuSubContent>
+            </MenuSubmenu>
+          </>
+        )}
 
         {hasSelection && (
           <>

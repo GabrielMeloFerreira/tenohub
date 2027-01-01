@@ -21,6 +21,7 @@ import { startFocus } from '@/features/focus/store'
 import { addDays, atNoon, isSameDay } from '../dates'
 import { PRIORITY_META } from '../model'
 import type { UpdateTaskVars } from '../query'
+import { SaveTaskAsTemplateItem } from '@/features/templates/components/SaveAsTemplate'
 import type { Task, TaskColumn } from '../types'
 
 /** Ações sobre tarefas que o menu do botão direito usa (vêm do AppShell). */
@@ -187,6 +188,7 @@ export default function TaskContextMenu({ task, children }: { task: Task; childr
             Focar 25 min
           </MenuItem>
         )}
+        <SaveTaskAsTemplateItem task={task} />
         <MenuSeparator />
         <MenuItem
           destructive

@@ -3,7 +3,7 @@ import 'server-only'
 import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm'
 
 import { db } from '@/server/db'
-import { folders, notes } from '@/server/db/schema'
+import { folders, notes, shareSettings } from '@/server/db/schema'
 import type { Note } from '../types'
 
 /*
@@ -45,13 +45,18 @@ export async function getNoteForUser(userId: string, id: string): Promise<Note |
 export async function getSharedNote(token: string) {
   const [note] = await db
     .select({
+      id: notes.id,
       userId: notes.userId,
       title: notes.title,
       content: notes.content,
       plainText: notes.plainText,
       updatedAt: notes.updatedAt,
+      // Opções Pro do link (senha e validade); ver share-access.ts.
+      passwordHash: shareSettings.passwordHash,
+      expiresAt: shareSettings.expiresAt,
     })
     .from(notes)
+    .leftJoin(shareSettings, eq(shareSettings.noteId, notes.id))
     .where(and(eq(notes.shareToken, token), isNull(notes.deletedAt)))
     .limit(1)
   return note ?? null

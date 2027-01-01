@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { AI_LIMITS } from '@/features/ai/catalog'
 import { THEMES } from '@/features/appearance/catalog'
 import { FREE_AUTOMATION_LIMIT } from '@/features/tasks/automations'
 
@@ -69,8 +70,14 @@ const FREE_THEME_NAMES = joinNames(THEMES.filter((t) => t.tier === 'free').map((
 
 /** O que o Pro dá a mais (cartão nas configurações e topo da tela do Pro). */
 export const PRO_PERKS = [
-  `${PRO_THEME_COUNT} temas de cor com gradiente`,
-  'Cor de destaque personalizada',
+  `IA nas notas: ${AI_LIMITS.pro} pedidos por mês`,
+  'Histórico de versões de 1 ano',
+  'Estatísticas de produtividade',
+  'Calendário no Google, Apple e Outlook',
+  'Todos os modelos, e os seus',
+  'Link compartilhado com senha e validade',
+  'Sons de foco e jardim zen na pausa',
+  `${PRO_THEME_COUNT} temas com gradiente e cor própria`,
   'Automações ilimitadas',
   'Novos recursos Pro primeiro',
 ] as const
@@ -84,4 +91,12 @@ export const PLAN_COMPARISON: { feature: string; free: boolean | string; pro: bo
   { feature: `${PRO_THEME_COUNT} temas de cor com gradiente`, free: false, pro: true },
   { feature: 'Cor de destaque personalizada', free: false, pro: true },
   { feature: 'Automações ativas', free: `Até ${FREE_AUTOMATION_LIMIT}`, pro: 'Ilimitadas' },
+  { feature: 'IA (resumir, virar tarefas, melhorar, traduzir…)', free: `${AI_LIMITS.free} por mês`, pro: `${AI_LIMITS.pro} por mês` },
+  { feature: 'Histórico de versões das notas', free: '7 dias', pro: '1 ano' },
+  { feature: 'Estatísticas', free: 'Resumo da semana', pro: 'Gráficos completos' },
+  { feature: 'Calendário no Google, Apple e Outlook', free: false, pro: true },
+  { feature: 'Modelos de nota e tarefa', free: '5 prontos', pro: 'Todos + os seus' },
+  { feature: 'Link compartilhado com senha e validade', free: false, pro: true },
+  { feature: 'Sons de foco', free: 'Ruído marrom', pro: '6 sons' },
+  { feature: 'Jardim zen na pausa', free: false, pro: true },
 ]

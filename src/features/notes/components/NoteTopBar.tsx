@@ -3,6 +3,8 @@
 import {
   ArrowLeft,
   FileDown,
+  History,
+  LayoutTemplate,
   Maximize2,
   Minimize2,
   MoreHorizontal,
@@ -26,6 +28,7 @@ import ReminderPicker from '@/features/reminders/components/ReminderPicker'
 import SharePopover from './SharePopover'
 
 interface NoteTopBarProps {
+  noteId: string
   title: string
   folders: FolderWithCount[]
   folderId: string | null
@@ -49,11 +52,17 @@ interface NoteTopBarProps {
   onToggleFocusMode: () => void
   onExportMarkdown: () => void
   onPrint: () => void
+  /** Histórico de versões. */
+  onShowHistory: () => void
+  /** Salvar a nota como modelo (Pro). */
+  onSaveAsTemplate: () => void
   onBack?: () => void
   /** Conteúdo extra antes das ações (ex.: tempo do foco no celular). */
   extra?: React.ReactNode
   /** Botão das tarefas da nota. */
   tasksButton?: React.ReactNode
+  /** Botão da IA. */
+  aiButton?: React.ReactNode
 }
 
 export default function NoteTopBar({
@@ -63,6 +72,7 @@ export default function NoteTopBar({
   isFavorite,
   isPinned,
   shareToken,
+  noteId,
   remindAt,
   focusMode,
   listCollapsed = false,
@@ -78,9 +88,12 @@ export default function NoteTopBar({
   onToggleFocusMode,
   onExportMarkdown,
   onPrint,
+  onShowHistory,
+  onSaveAsTemplate,
   onBack,
   extra,
   tasksButton,
+  aiButton,
 }: NoteTopBarProps) {
   const displayTitle = title.trim() || 'Sem título'
 
@@ -165,6 +178,14 @@ export default function NoteTopBar({
               {focusMode ? 'Sair do modo foco' : 'Modo foco'}
             </MenuItem>
             <MenuSeparator />
+            <MenuItem onClick={onShowHistory}>
+              <History />
+              Histórico de versões
+            </MenuItem>
+            <MenuItem onClick={onSaveAsTemplate}>
+              <LayoutTemplate />
+              Salvar como modelo
+            </MenuItem>
             <MenuItem onClick={onExportMarkdown}>
               <FileDown />
               Baixar em Markdown
@@ -181,7 +202,8 @@ export default function NoteTopBar({
           </MenuContent>
         </Menu>
 
-        <SharePopover shareToken={shareToken} onChange={onSetShare} />
+        {aiButton}
+        <SharePopover noteId={noteId} shareToken={shareToken} onChange={onSetShare} />
       </div>
     </header>
   )

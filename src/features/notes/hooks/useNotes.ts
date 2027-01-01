@@ -33,8 +33,8 @@ export function useNotes(initialNotes?: Note[]) {
   })
 
   const createNote = useCallback(
-    (folderId: string | null = null): Note => {
-      const note = buildNote({ content: emptyDoc(), folderId })
+    (folderId: string | null = null, content?: JSONContent): Note => {
+      const note = buildNote({ content: content ?? emptyDoc(), folderId })
       mutate(qc, mutationKeys.notes.create, note)
       return note
     },

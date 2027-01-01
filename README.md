@@ -33,6 +33,13 @@
 - ↔️ **Painéis redimensionáveis** — arraste a borda da barra lateral ou da lista para mudar a largura; arrastando até o fim, o painel fecha (a barra lateral volta pelo botão na borda da tela; a lista, pelo botão no topo da nota ou `Ctrl/⌘ \`). Duplo clique volta ao tamanho padrão; pelo teclado, setas (`Shift` para pular mais), `Home` e `End`. As larguras ficam salvas no aparelho. Também dá para esconder cada painel com um clique: barra lateral, lista de notas, painel do calendário e menu das configurações (que vira só ícones).
 - 🗑️ **Lixeira** — restaurar, excluir de vez, esvaziar; "Desfazer" logo após excluir. Toda exclusão definitiva (e excluir pasta, tag, coluna ou tarefa) pede confirmação numa janela do app.
 - ✅ **Tarefas** no estilo Planner/ClickUp: **Lista** agrupada por coluna (ou por prazo) com prazo, prioridade, checklist e foco; **Quadro** kanban com **colunas personalizadas** (criar, renomear, cor, tipo, reordenar, excluir) e arrastar e soltar; **Cronograma** (Gantt: arraste as barras para mudar as datas). Checklist com progresso, prioridade, início/prazo e descrição; adição rápida em linguagem natural (`Pagar boleto sexta !alta`); resumo compacto numa linha (para hoje, atrasadas, concluídas na semana, sequência e foco); **modo compacto** que esconde o cabeçalho e deixa mais espaço para a lista e o quadro.
+- ✨ **IA nas notas** (Claude, da Anthropic): resumir, transformar a nota em tarefas (com prazo, ligadas à nota), melhorar a escrita, corrigir, deixar mais curto, continuar escrevendo, traduzir e pedidos livres. Vale para a nota inteira ou só para o trecho selecionado (também no botão direito). A resposta aparece enquanto é escrita; depois é só Substituir, Inserir ou Copiar. Limite por mês: grátis 10, Pro 50, assinatura **Tenohub IA** 500.
+- 🕘 **Histórico de versões**: uma cópia da nota é guardada quando você volta a editá-la depois de 10 minutos; dá para ver como estava e restaurar (o estado atual vai para o histórico antes). Grátis: 7 dias; Pro: 1 ano.
+- 📊 **Estatísticas**: concluídas e foco da semana (com a semana anterior), sequência, % no prazo, notas do mês; no Pro, gráficos de 30 dias, ritmo de 16 semanas e dias mais produtivos (com versão em tabela).
+- 🧩 **Modelos** de nota (ata de reunião, diário, plano de projeto, semana, estudo, viagem…) e de tarefa (checklists prontos); no Pro, "Salvar como modelo" a partir de uma nota ou tarefa.
+- 🗓️ **Calendário no Google, Apple ou Outlook** (Pro): link .ics secreto com eventos (e repetições) e tarefas com prazo, em Configurações › Calendário externo.
+- 🔒 **Link compartilhado com senha e validade** (Pro).
+- 🎧 **Sons de foco** gerados no navegador (chuva, mar, lareira, vento, ruídos) e **jardim zen** na pausa do Pomodoro (Pro; o ruído marrom é grátis).
 - 🔁 **Repetição** de tarefas e eventos: todo dia, dias úteis, toda semana, todo mês, todo ano ou personalizada (a cada N dias/semanas/meses/anos, dias da semana escolhidos, terminando nunca, numa data ou depois de N vezes). Concluir uma tarefa que repete a reabre na próxima data (checklist zerado, lembrete junto, com "Desfazer"); o calendário mostra as próximas repetições apagadas. Evento que repete aparece em todas as datas, e o botão direito pula um dia só ("Pular só este dia"); o lembrete passa sozinho para a próxima vez.
 - ⚡ **Automações** simples ("quando a tarefa entrar em X, então…", "quando o checklist for concluído…"). Grátis: até 3 ativas; Pro: ilimitadas.
 - ⏱️ **Modo foco (Pomodoro)** por tarefa, com painel na barra lateral (como o de voz do Discord), tempo na aba e notificação no fim. No fim do foco, **pausa de 5 min** com minigame (estourar bolhas) ou respiração guiada.
@@ -105,6 +112,8 @@ Acesse [http://localhost:3000](http://localhost:3000).
 | `DIRECT_URL` | Mesma tela, *Direct connection* (porta 5432) — usada só pelas migrations. Ela só funciona por IPv6: se a sua rede não tiver, use a do *Session pooler* (também porta 5432) |
 | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Project Settings › API |
 | `NEXT_PUBLIC_SITE_URL` | URL pública do site (produção). Vazia em desenvolvimento |
+| `ANTHROPIC_API_KEY` | Chave da API da Anthropic (IA). Crie em platform.claude.com › API keys. Sem ela, o menu da IA avisa que não está ligada e nada é cobrado |
+| `AI_MODEL` | Opcional. Modelo da IA (padrão `claude-opus-5-6`). Ver **IA** abaixo |
 | `SUPABASE_SERVICE_ROLE_KEY` | Project Settings › API › `service_role`. **Só no servidor**, nunca com `NEXT_PUBLIC_`. Usada pelas imagens do link compartilhado e para excluir a conta (sem ela, o link abre sem as imagens e excluir a conta fica indisponível) |
 
 ### Configuração do Supabase
@@ -206,6 +215,15 @@ Sem `STRIPE_SECRET_KEY`, a tela do Pro continua funcionando e o botão responde 
 insert into subscriptions (user_id, plan, status, current_period_end)
 values ('<id do usuário>', 'pro', 'trialing', now() + interval '14 days');
 ```
+
+### IA (Claude)
+
+A IA roda no servidor (`/api/ai`): o texto da nota vai para a API da Anthropic só para gerar a resposta. Para ligar, coloque `ANTHROPIC_API_KEY` na Vercel (Settings › Environment Variables) e publique de novo.
+
+- **Limites por mês** (cada pedido conta 1; se a IA falhar antes de responder, o uso volta): grátis 10, Pro 50, **Tenohub IA** 500. Ficam em `src/features/ai/catalog.ts`, junto com o preço da assinatura de IA (R$ 19,90/mês).
+- **Modelo**: o padrão é o `claude-opus-5-6` (o melhor da Anthropic para texto; exige a retenção de dados padrão de 30 dias da conta na Anthropic), com esforço baixo nas ações curtas e, se o modelo recusar por engano, resposta de outro modelo na mesma chamada. Custa por volta de US$ 0,02–0,03 por pedido. Para gastar muito menos, troque por `AI_MODEL=claude-haiku-5-5` (cerca de 30 a 40 vezes mais barato por pedido, com respostas um pouco menos caprichadas).
+- **Assinatura de IA**: usa o mesmo Stripe e o mesmo webhook do Pro (os eventos levam `product: 'ai'` nos metadados); cartão mensal ou Pix que libera 1 mês. "Gerenciar assinatura" abre o portal do Stripe.
+- O uso de cada mês fica na tabela `ai_usage` (pedidos e tokens), para acompanhar o custo: `select period, sum(requests), sum(input_tokens), sum(output_tokens) from ai_usage group by period;`
 
 ### Pro de cortesia (você e amigos)
 

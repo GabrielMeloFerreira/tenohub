@@ -23,6 +23,9 @@ export default async function setup() {
       create or replace function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
       $$;
+      -- Só as colunas que o app lê (plano de quem não está logado: calendário .ics).
+      drop table if exists auth.users;
+      create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
       -- Como no Supabase: papéis da API REST e acesso padrão a tudo que for criado no
       -- public (a migration 0012 revoga; o teste de segurança confere).
       do $roles$ begin

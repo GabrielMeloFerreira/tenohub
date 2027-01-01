@@ -29,7 +29,7 @@ export default function ProCard({ plan, onOpenPro }: { plan: PlanInfo; onOpenPro
               : 'Deixe o Tenohub com a sua cara.'}
           </p>
           <ul className="mt-3 flex flex-col gap-1 text-sm">
-            {PRO_PERKS.map((p) => (
+            {PRO_PERKS.slice(0, 6).map((p) => (
               <li key={p} className="flex items-center gap-2">
                 <Check size={14} className="shrink-0" />
                 {p}
