@@ -198,7 +198,7 @@ Para ligar:
 
 Sem `STRIPE_SECRET_KEY`, a tela do Pro continua funcionando e o botão responde que o pagamento não está disponível (nada é cobrado).
 
-- **Preços**: R$ 29,99/mês ou R$ 323,88/ano (R$ 26,99/mês, 10% de desconto), no cartão ou no Pix. Ficam em `src/features/pro/catalog.ts` (centavos); o desconto do anual mostrado na tela é calculado deles. O checkout usa sempre o preço do catálogo, nunca um valor vindo do cliente.
+- **Preços**: R$ 29,99/mês ou R$ 300/ano (R$ 25/mês, 17% de desconto), no cartão ou no Pix. Ficam em `src/features/pro/catalog.ts` (centavos); o desconto do anual mostrado na tela é calculado deles. O checkout usa sempre o preço do catálogo, nunca um valor vindo do cliente.
 - A linha em `subscriptions` é gravada **só pelo webhook** (assinatura conferida com `STRIPE_WEBHOOK_SECRET`). Os eventos podem chegar repetidos ou fora de ordem: o Pix é idempotente pela sessão, e a assinatura no cartão é relida no Stripe a cada evento.
 - O app considera Pro quem tem `plan = 'pro'` e `status` `active` ou `trialing` dentro do período. Para testar sem pagar:
 

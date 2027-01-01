@@ -27,12 +27,12 @@ describe('preços do Pro', () => {
     expect(yearlySavingsCents()).toBeGreaterThan(0)
   })
 
-  it('R$ 29,99 por mês; anual com 10% de desconto (R$ 26,99/mês)', () => {
+  it('R$ 29,99 por mês; anual R$ 300 (R$ 25/mês, 17% de desconto)', () => {
     expect(brl(PRO_PRICES.monthly.totalCents)).toBe('R$ 29,99')
-    expect(brl(PRO_PRICES.yearly.totalCents)).toBe('R$ 323,88')
-    expect(brl(monthlyEquivalentCents('yearly'))).toBe('R$ 26,99')
-    expect(yearlyDiscountPercent()).toBe(10)
-    expect(brl(yearlySavingsCents())).toBe('R$ 36')
+    expect(brl(PRO_PRICES.yearly.totalCents)).toBe('R$ 300')
+    expect(brl(monthlyEquivalentCents('yearly'))).toBe('R$ 25')
+    expect(yearlyDiscountPercent()).toBe(17)
+    expect(brl(yearlySavingsCents())).toBe('R$ 59,88')
   })
 
   it('a tabela de comparação não repete recurso', () => {

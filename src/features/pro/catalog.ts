@@ -13,8 +13,8 @@ export type BillingCycle = (typeof BILLING_CYCLES)[number]
 
 export const PRO_PRICES: Record<BillingCycle, { label: string; totalCents: number; months: number }> = {
   monthly: { label: 'Mensal', totalCents: 2999, months: 1 },
-  // 10% de desconto: R$ 26,99 por mês, cobrados de uma vez.
-  yearly: { label: 'Anual', totalCents: 32388, months: 12 },
+  // R$ 25 por mês, cobrados de uma vez (17% de desconto sobre o mensal).
+  yearly: { label: 'Anual', totalCents: 30000, months: 12 },
 }
 
 export const PAYMENT_METHODS = ['card', 'pix'] as const

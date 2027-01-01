@@ -60,7 +60,7 @@ describe('checkoutSessionParams', () => {
       cancel_url: 'https://app.test/?tela=pro&checkout=cancelado',
       locale: 'pt-BR',
     })
-    expect(params.line_items![0].price_data).toMatchObject({ currency: 'brl', unit_amount: 32388, recurring: { interval: 'year' } })
+    expect(params.line_items![0].price_data).toMatchObject({ currency: 'brl', unit_amount: 30000, recurring: { interval: 'year' } })
   })
 
   it('Pix: pagamento único, cria cliente, reaproveita o existente', () => {
