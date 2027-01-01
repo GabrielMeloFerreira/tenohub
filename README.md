@@ -51,6 +51,7 @@
 - ⚙️ **Configurações** com navegação lateral (abas no celular): perfil (com **foto**, recortada no próprio app), aparência, notificações, aplicativo, plano, dados, conta e atalhos.
 - 💬 **Enviar feedback** de dentro do app (problema, ideia, elogio) — também pela paleta de comandos.
 - 🧨 **Excluir a conta** — apaga notas, tarefas, imagens e o login, e cancela a assinatura Pro; pede para digitar `EXCLUIR`.
+- 🏠 **Site de apresentação** em `/` para quem ainda não tem conta: telas reais do app, demonstração do uso offline, temas, preços e perguntas.
 - 🔐 **Login** com e-mail/senha ou Google, confirmação de e-mail e "esqueci minha senha" (Supabase Auth).
 
 ### 🛣️ Próximos passos
@@ -111,6 +112,15 @@ Acesse [http://localhost:3000](http://localhost:3000).
 - **Authentication › URL Configuration**: em *Site URL* coloque a URL do site e, em *Redirect URLs*, adicione `https://SEU-SITE/auth/callback` (e `http://localhost:3000/auth/callback` para desenvolvimento). Os links de e-mail e o login com Google só voltam para endereços dessa lista.
 - **Authentication › Providers › Google** (opcional) para o botão "Continuar com Google".
 - Com *Confirm email* ligado, o cadastro pede para confirmar o e-mail antes do primeiro login.
+
+### Site de apresentação
+
+Quem abre `/` sem conta vê o site (`src/app/(marketing)/conheca`, componentes em `src/features/site`); quem está logado vê o app, no mesmo endereço. O proxy decide (`src/features/site/visit.ts`): links do app (`?nota=`, `?tela=`…), o ícone instalado (`?app=1`) e sessões vencidas continuam indo para o login. O site também abre direto em `/conheca`, inclusive logado.
+
+- **Preços e vantagens** vêm de `src/features/pro/catalog.ts`, o mesmo catálogo do checkout: mudou lá, muda no site.
+- **Textos** ficam nos próprios componentes; as perguntas, em `components/Faq.tsx`.
+- **Telas** (`src/features/site/images`) são capturas do app com dados de exemplo. Ao mudar o visual do app, refaça as capturas com os mesmos nomes.
+- **Prévia do link** (WhatsApp, redes): `conheca/opengraph-image.png`, 1200×630. `sitemap.xml` e `robots.txt` são gerados. Os três usam `NEXT_PUBLIC_SITE_URL`.
 
 ### Manter o Supabase ativo (plano grátis)
 

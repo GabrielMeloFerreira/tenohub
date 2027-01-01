@@ -1,6 +1,8 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+import { SITE_HEADER, SITE_PATH, showsSite } from '@/features/site/visit'
+
 /**
  * Renova a sessão do Supabase a cada requisição e protege a área logada.
  *
@@ -10,6 +12,8 @@ import { NextResponse, type NextRequest } from 'next/server'
  */
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
+  // Antes do getUser: uma sessão vencida é apagada da requisição durante a renovação.
+  const cookieNames = request.cookies.getAll().map((c) => c.name)
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -43,6 +47,7 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/auth') ||
     pathname.startsWith('/forgot-password') ||
     pathname.startsWith('/s/') ||
+    pathname === SITE_PATH ||
     pathname.startsWith('/api/cron/') ||
     pathname.startsWith('/api/webhooks/') ||
     pathname === '/api/health'
@@ -55,6 +60,16 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/api/cron/') || pathname.startsWith('/api/webhooks/') || pathname === '/api/health'
   if (!user && pathname.startsWith('/api/') && !serviceRoute) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  }
+
+  // Visita nova em "/" → o site de apresentação, no mesmo endereço.
+  if (!user && showsSite(request.nextUrl, cookieNames)) {
+    const url = request.nextUrl.clone()
+    url.pathname = SITE_PATH
+    const siteResponse = NextResponse.rewrite(url, { request })
+    supabaseResponse.cookies.getAll().forEach((cookie) => siteResponse.cookies.set(cookie))
+    siteResponse.headers.set(SITE_HEADER, '1')
+    return siteResponse
   }
 
   // Sem usuário e fora das rotas públicas → manda para o login.

@@ -43,8 +43,10 @@ async function shellFirstNetwork(request) {
   const url = new URL(request.url)
   try {
     const response = await fetch(request)
-    // Guarda só a página do app logado (redirecionamento = sem sessão).
-    if (response.ok && !response.redirected && url.pathname === '/') {
+    // Guarda só a página do app logado (redirecionamento = sem sessão; com x-tenohub-site é
+    // o site de apresentação, que aparece em "/" para quem não tem conta).
+    const isApp = url.pathname === '/' && !response.redirected && !response.headers.has('x-tenohub-site')
+    if (response.ok && isApp) {
       const cache = await caches.open(SHELL_CACHE)
       await cache.put('/', response.clone())
     }

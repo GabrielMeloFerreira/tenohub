@@ -1,0 +1,43 @@
+/*
+ * Site de apresentação (/ para quem não tem conta). Sempre claro, qualquer que seja o tema
+ * salvo no aparelho: os tokens são trocados no <html> enquanto existe um [data-site] na
+ * página, e as classes de sempre (bg-background, text-muted-foreground…) seguem valendo.
+ *
+ * :root repetido: vence html[data-theme], html[data-accent] e html[data-gradient].dark.
+ */
+html:root:root:has([data-site]) {
+  color-scheme: light;
+  scroll-behavior: smooth;
+
+  --background: #ffffff;
+  --foreground: #1d1b18;
+  --card: #ffffff;
+  --card-foreground: #1d1b18;
+  --muted: #f6f5f3;
+  --muted-foreground: #69645c;
+  --border: #e7e4df;
+  --primary: #b4561f;
+  --primary-foreground: #ffffff;
+  --ring: #b4561f;
+
+  background: var(--background);
+}
+
+/* O app trava a rolagem do <body> (cada painel rola sozinho); aqui a página rola inteira. */
+html:has([data-site]) body {
+  overflow: visible;
+  background: var(--background);
+}
+
+[data-site] h1,
+[data-site] h2 {
+  text-wrap: balance;
+}
+[data-site] p {
+  text-wrap: pretty;
+}
+
+[data-site] :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}

@@ -9,7 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Suas notas e tarefas, organizadas e sincronizadas — mesmo offline.',
     lang: 'pt-BR',
     dir: 'ltr',
-    start_url: '/',
+    // ?app=1: sem sessão, o app instalado abre no login, e não no site de apresentação.
+    start_url: '/?app=1',
     scope: '/',
     display: 'standalone',
     display_override: ['window-controls-overlay', 'standalone'],

@@ -451,7 +451,8 @@ export default function AppShell({
       if (acao === 'nova-nota') handleCreateNote()
       if (nota) openReminder({ kind: 'note', id: nota })
       if (tarefa) openReminder({ kind: 'task', id: tarefa })
-      return Boolean(tela || acao || nota || tarefa || checkout)
+      // ?app=1: abertura pelo ícone instalado (app/manifest.ts); só sai do endereço.
+      return Boolean(tela || acao || nota || tarefa || checkout || params.get('app'))
     },
     [setView, handleCreateNote, openReminder]
   )
