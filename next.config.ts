@@ -18,6 +18,10 @@ const securityHeaders = [
 ]
 
 const nextConfig: NextConfig = {
+  // App Android (TWA) na Play Store: o arquivo de verificação sai de uma rota (usa env).
+  async rewrites() {
+    return [{ source: '/.well-known/assetlinks.json', destination: '/api/assetlinks' }]
+  },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },

@@ -455,3 +455,19 @@ body[data-resizing] * {
     scrollbar-color: var(--sb-thumb-color) var(--sb-track-color);
   }
 }
+
+/* Gráficos (tela Estatísticas): azul validado para leitura e daltonismo, nos dois modos. */
+.viz-root {
+  --viz-1: #257de0;
+  --viz-seq-1: #84b9f3;
+  --viz-seq-2: #519ced;
+  --viz-seq-3: #2370cd;
+  --viz-seq-4: #0f4a96;
+}
+.dark .viz-root {
+  --viz-1: #338ced;
+  --viz-seq-1: #1757ac;
+  --viz-seq-2: #2370cd;
+  --viz-seq-3: #519ced;
+  --viz-seq-4: #9dc8f7;
+}

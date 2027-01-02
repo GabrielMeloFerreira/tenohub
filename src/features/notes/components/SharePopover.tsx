@@ -7,8 +7,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useOnlineStatus } from '@/lib/use-online-status'
 import { cn } from '@/lib/utils'
 import { newShareToken, sharePath, shareUrl } from '../share'
+import ShareProtection from './ShareProtection'
 
 interface SharePopoverProps {
+  noteId: string
   shareToken: string | null
   onChange: (shareToken: string | null) => void
 }
@@ -18,7 +20,7 @@ interface SharePopoverProps {
  * abre e desliga. Quem tem o link vê a nota (sem editar); parar de compartilhar
  * invalida o link na hora.
  */
-export default function SharePopover({ shareToken, onChange }: SharePopoverProps) {
+export default function SharePopover({ noteId, shareToken, onChange }: SharePopoverProps) {
   const [copied, setCopied] = useState(false)
   const online = useOnlineStatus()
   const shared = shareToken !== null
@@ -81,6 +83,8 @@ export default function SharePopover({ shareToken, onChange }: SharePopoverProps
                 {copied ? 'Copiado' : 'Copiar'}
               </button>
             </div>
+
+            <ShareProtection noteId={noteId} online={online} />
 
             {!online && (
               <p className="text-xs text-amber-600 dark:text-amber-400">

@@ -43,6 +43,10 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/auth') ||
     pathname.startsWith('/forgot-password') ||
     pathname.startsWith('/s/') ||
+    // /cal/<token>.ics: calendário assinado no Google/Apple/Outlook (o token é a chave).
+    pathname.startsWith('/cal/') ||
+    // Verificação do app Android (TWA), lida pelo Google sem login.
+    pathname.startsWith('/.well-known/') ||
     pathname.startsWith('/api/cron/') ||
     pathname.startsWith('/api/webhooks/') ||
     pathname === '/api/health'
@@ -52,7 +56,10 @@ export async function updateSession(request: NextRequest) {
   // /api/cron/*, /api/webhooks/* e /api/health: chamados por serviços, sem sessão (cron e
   // webhook conferem o próprio segredo; health não expõe dado nenhum).
   const serviceRoute =
-    pathname.startsWith('/api/cron/') || pathname.startsWith('/api/webhooks/') || pathname === '/api/health'
+    pathname.startsWith('/api/cron/') ||
+    pathname.startsWith('/api/webhooks/') ||
+    pathname === '/api/health' ||
+    pathname === '/api/assetlinks'
   if (!user && pathname.startsWith('/api/') && !serviceRoute) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }

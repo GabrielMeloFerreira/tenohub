@@ -23,11 +23,13 @@ export default function ProCard({ plan, onOpenPro }: { plan: PlanInfo; onOpenPro
             {isPro
               ? plan.trialDaysLeft !== null
                 ? `Você está no teste do Pro · ${plan.trialDaysLeft} ${plan.trialDaysLeft === 1 ? 'dia restante' : 'dias restantes'}`
-                : 'Você é Pro. Obrigado por apoiar o Tenohub!'
+                : plan.courtesy
+                  ? `Você é Pro por cortesia${plan.courtesy.until ? ` até ${new Date(plan.courtesy.until).toLocaleDateString('pt-BR')}` : ''}. Aproveite!`
+                  : 'Você é Pro. Obrigado por apoiar o Tenohub!'
               : 'Deixe o Tenohub com a sua cara.'}
           </p>
           <ul className="mt-3 flex flex-col gap-1 text-sm">
-            {PRO_PERKS.map((p) => (
+            {PRO_PERKS.slice(0, 6).map((p) => (
               <li key={p} className="flex items-center gap-2">
                 <Check size={14} className="shrink-0" />
                 {p}

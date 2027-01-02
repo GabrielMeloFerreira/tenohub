@@ -1,31 +1,71 @@
 import 'server-only'
 
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 
 import { db } from '@/server/db'
-import { subscriptions } from '@/server/db/schema'
+import { proGrants, subscriptions } from '@/server/db/schema'
 
 import type { BillingInfo, PlanInfo } from '@/lib/plan'
 
 export type Plan = PlanInfo
 
-const FREE: Plan = { tier: 'free', trialDaysLeft: null }
+/** O que o plano precisa saber do usuário logado (o User do Supabase serve). */
+export type PlanUser = { id: string; email?: string | null; email_confirmed_at?: string | null }
+
+const FREE: Plan = { tier: 'free', trialDaysLeft: null, courtesy: null }
 
 /**
- * Plano do usuário, pela tabela `subscriptions` (preenchida pelo gateway de pagamento
- * quando ele existir). Pro = plano 'pro' com status ativo ou em teste, dentro do período.
+ * Plano do usuário. Pro = assinatura paga (tabela `subscriptions`, gravada pelo webhook
+ * do Stripe), cortesia (`pro_grants`, pelo e-mail confirmado) ou teste grátis, nessa ordem
+ * de preferência: quem paga vê a assinatura; quem tem cortesia não vê contagem de teste.
  */
-export async function getPlan(userId: string): Promise<Plan> {
-  const [sub] = await db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).limit(1)
-  if (!sub || sub.plan !== 'pro') return FREE
-  if (sub.status !== 'active' && sub.status !== 'trialing') return FREE
+export async function getPlan(user: PlanUser): Promise<Plan> {
+  const [sub] = await db.select().from(subscriptions).where(eq(subscriptions.userId, user.id)).limit(1)
+  const now = Date.now()
+  const end = sub?.currentPeriodEnd ?? null
+  const subActive =
+    sub?.plan === 'pro' && (sub.status === 'active' || sub.status === 'trialing') && !(end && end.getTime() < now)
+  if (subActive && sub.status === 'active') return { tier: 'pro', trialDaysLeft: null, courtesy: null }
 
-  const end = sub.currentPeriodEnd
-  if (end && end.getTime() < Date.now()) return FREE
+  const courtesy = await courtesyOf(user)
+  if (courtesy) return { tier: 'pro', trialDaysLeft: null, courtesy }
 
-  const trialDaysLeft =
-    sub.status === 'trialing' && end ? Math.max(0, Math.ceil((end.getTime() - Date.now()) / 86_400_000)) : null
-  return { tier: 'pro', trialDaysLeft }
+  if (subActive) {
+    const trialDaysLeft = end ? Math.max(0, Math.ceil((end.getTime() - now) / 86_400_000)) : null
+    return { tier: 'pro', trialDaysLeft, courtesy: null }
+  }
+  return FREE
+}
+
+/** Cortesia válida para o e-mail (só confirmado: senão alguém poderia se cadastrar com ele). */
+async function courtesyOf(user: PlanUser): Promise<{ until: Date | null } | null> {
+  const email = user.email?.trim().toLowerCase()
+  if (!email || !user.email_confirmed_at) return null
+  const [grant] = await db
+    .select({ expiresAt: proGrants.expiresAt })
+    .from(proGrants)
+    .where(eq(proGrants.email, email))
+    .limit(1)
+  if (!grant) return null
+  if (grant.expiresAt && grant.expiresAt.getTime() < Date.now()) return null
+  return { until: grant.expiresAt }
+}
+
+/**
+ * Plano de alguém que não está logado nesta requisição (ex.: o calendário .ics, aberto
+ * pelo Google). O e-mail (para a cortesia) vem do schema auth do Supabase.
+ */
+export async function getPlanForUserId(userId: string): Promise<Plan> {
+  let user: PlanUser = { id: userId }
+  try {
+    const rows = await db.execute<{ email: string | null; email_confirmed_at: string | null }>(
+      sql`select email, email_confirmed_at from auth.users where id = ${userId} limit 1`
+    )
+    if (rows[0]) user = { id: userId, email: rows[0].email, email_confirmed_at: rows[0].email_confirmed_at }
+  } catch {
+    // Sem acesso ao schema auth: vale só a assinatura.
+  }
+  return getPlan(user)
 }
 
 /** Como o Pro foi pago e até quando vale (tela do Pro). */

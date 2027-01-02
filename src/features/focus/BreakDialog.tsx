@@ -2,15 +2,17 @@
 
 import { useEffect, useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
-import { Coffee, Gamepad2, Timer, Wind, X } from 'lucide-react'
+import { Coffee, Gamepad2, Lock, Sprout, Timer, Wind, X } from 'lucide-react'
 import { motion } from 'motion/react'
 
 import { cn } from '@/lib/utils'
+import { usePlan, useRequirePro } from '@/features/pro/plan-context'
 import BubbleGame from './BubbleGame'
+import ZenGarden from './ZenGarden'
 import { closeBreak, useBreak } from './break'
 import { formatClock, startFocus } from './store'
 
-type Tab = 'bubbles' | 'breathe'
+type Tab = 'bubbles' | 'garden' | 'breathe'
 
 /** Tela da pausa: tempo correndo, minigame ou respiração, e voltar a focar no fim. */
 export default function BreakDialog() {
@@ -34,6 +36,8 @@ export default function BreakDialog() {
 
 function BreakBody({ endsAt, minutes }: { endsAt: number; minutes: number }) {
   const [tab, setTab] = useState<Tab>('bubbles')
+  const { isPro } = usePlan()
+  const requirePro = useRequirePro()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000)
@@ -74,6 +78,7 @@ function BreakBody({ endsAt, minutes }: { endsAt: number; minutes: number }) {
         {(
           [
             { value: 'bubbles', label: 'Bolhas', icon: Gamepad2 },
+            { value: 'garden', label: 'Jardim zen', icon: Sprout },
             { value: 'breathe', label: 'Respirar', icon: Wind },
           ] as const
         ).map((opt) => (
@@ -82,7 +87,10 @@ function BreakBody({ endsAt, minutes }: { endsAt: number; minutes: number }) {
             type="button"
             role="tab"
             aria-selected={tab === opt.value}
-            onClick={() => setTab(opt.value)}
+            onClick={() => {
+              if (opt.value === 'garden' && !requirePro('O jardim zen')) return
+              setTab(opt.value)
+            }}
             className={cn(
               'relative inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors',
               tab === opt.value ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
@@ -97,11 +105,14 @@ function BreakBody({ endsAt, minutes }: { endsAt: number; minutes: number }) {
             )}
             <opt.icon size={13} className="relative" />
             <span className="relative">{opt.label}</span>
+            {opt.value === 'garden' && !isPro && <Lock size={10} className="relative text-muted-foreground" />}
           </button>
         ))}
       </div>
 
-      <div className="min-h-0 flex-1">{tab === 'bubbles' ? <BubbleGame /> : <Breathing />}</div>
+      <div className="min-h-0 flex-1">
+        {tab === 'bubbles' ? <BubbleGame /> : tab === 'garden' ? <ZenGarden /> : <Breathing />}
+      </div>
 
       <footer className="flex items-center justify-end gap-2">
         <button

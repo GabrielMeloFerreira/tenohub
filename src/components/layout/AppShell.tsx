@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  BarChart3,
   Calendar,
   CheckSquare,
   Coffee,
@@ -10,6 +11,7 @@ import {
   Download,
   FilePlus,
   FolderDown,
+  LayoutTemplate,
   LogOut,
   MessageSquareHeart,
   Moon,
@@ -60,6 +62,13 @@ import CalendarScreen from '@/features/tasks/components/CalendarScreen'
 import NoteTasksButton from '@/features/tasks/components/NoteTasksButton'
 import { TaskActionsProvider, type TaskActions } from '@/features/tasks/components/TaskContextMenu'
 import { NoteActionsProvider, type NoteActions } from '@/features/notes/components/NoteContextMenu'
+import { PlanProvider } from '@/features/pro/plan-context'
+import TemplateGallery from '@/features/templates/components/TemplateGallery'
+import StatsView from '@/features/stats/components/StatsView'
+import { FocusSoundPlayer } from '@/features/focus/FocusSound'
+import type { TaskTemplateContent } from '@/features/templates/catalog'
+import type { JSONContent } from '@tiptap/react'
+import { newId } from '@/lib/id'
 import CreateItemDialog, { type CreateKind } from '@/features/tasks/components/CreateItemDialog'
 import EventDetail from '@/features/tasks/components/EventDetail'
 import TaskDetail from '@/features/tasks/components/TaskDetail'
@@ -110,6 +119,7 @@ const viewTitles: Record<View, string> = {
   trash: 'Lixeira',
   tasks: 'Tarefas',
   calendar: 'Calendário',
+  stats: 'Estatísticas',
   settings: 'Configurações',
   pro: 'Tenohub Pro',
 }
@@ -296,13 +306,13 @@ export default function AppShell({
     [handleSelectNote, setListFilter]
   )
 
-  const handleCreateNote = useCallback(() => {
+  const createNoteWith = useCallback((content?: JSONContent) => {
     const state = useUiStore.getState()
     if (state.selectedNoteId) flushNote(state.selectedNoteId)
 
     // A nota nasce no recorte que está aberto: na pasta, com a tag, como favorita.
     const filter = state.view === 'notes' ? state.listFilter : ({ kind: 'all' } as ListFilter)
-    const note = createNote(filter.kind === 'folder' ? filter.id : null)
+    const note = createNote(filter.kind === 'folder' ? filter.id : null, content)
     if (filter.kind === 'tag') {
       const tag = tags.find((t) => t.id === filter.id)
       if (tag) addTagToNote(note.id, tag.name)
@@ -313,6 +323,22 @@ export default function AppShell({
     selectNote(note.id)
     if (state.view !== 'notes') setView('notes')
   }, [flushNote, createNote, tags, addTagToNote, setFavorite, selectNote, setView])
+  const handleCreateNote = useCallback(() => createNoteWith(), [createNoteWith])
+
+  const templateGallery = useUiStore((s) => s.templateGallery)
+  const setTemplateGallery = useUiStore((s) => s.setTemplateGallery)
+  const createTaskFromTemplate = useCallback(
+    (content: TaskTemplateContent) => {
+      const taskId = tasksApi.createTask({
+        title: content.title,
+        description: content.description,
+        priority: content.priority ?? 0,
+        checklist: content.checklist.map((text) => ({ id: newId(), text, done: false })),
+      })
+      if (taskId) useUiStore.getState().setOpenTaskId(taskId)
+    },
+    [tasksApi]
+  )
 
   const handleTrash = useCallback(
     (id: string) => {
@@ -363,6 +389,7 @@ export default function AppShell({
     setView('pro')
     closeMobileNav()
   }, [setView, closeMobileNav])
+  const planContext = useMemo(() => ({ plan, isPro, openPro }), [plan, isPro, openPro])
 
   const toggleFocusMode = useCallback(
     () => setFocusMode(!useUiStore.getState().focusMode),
@@ -447,6 +474,7 @@ export default function AppShell({
       if (checkout === 'sucesso' || checkout === 'cancelado') setCheckoutReturn(checkout)
       if (tela === 'tarefas') setView('tasks')
       else if (tela === 'calendario') setView('calendar')
+      else if (tela === 'estatisticas') setView('stats')
       else if (tela === 'pro') setView('pro')
       if (acao === 'nova-nota') handleCreateNote()
       if (nota) openReminder({ kind: 'note', id: nota })
@@ -525,12 +553,15 @@ export default function AppShell({
         : themeById(appearanceState.saved.theme).mode === 'dark'
     const list: Command[] = [
       { id: 'new-note', label: 'Nova nota', icon: FilePlus, group: 'Ações', shortcut: 'Ctrl Alt N', run: handleCreateNote },
+      { id: 'new-note-template', label: 'Nova nota de modelo…', icon: LayoutTemplate, group: 'Ações', keywords: 'modelo template ata reunião diário projeto', run: () => useUiStore.getState().setTemplateGallery('note') },
+      { id: 'new-task-template', label: 'Nova tarefa de modelo…', icon: LayoutTemplate, group: 'Ações', keywords: 'modelo template checklist', run: () => useUiStore.getState().setTemplateGallery('task') },
       { id: 'go-notes', label: 'Todas as notas', icon: NotebookText, group: 'Ir para', run: () => setListFilter({ kind: 'all' }) },
       { id: 'go-favorites', label: 'Favoritas', icon: Star, group: 'Ir para', run: () => setListFilter({ kind: 'favorites' }) },
       { id: 'go-tasks', label: 'Tarefas · Lista', icon: CheckSquare, group: 'Ir para', keywords: 'todo afazeres', run: goTasks('list') },
       { id: 'go-board', label: 'Tarefas · Quadro', icon: SquareKanban, group: 'Ir para', keywords: 'kanban planner', run: goTasks('board') },
       { id: 'go-timeline', label: 'Tarefas · Cronograma', icon: ChartGantt, group: 'Ir para', keywords: 'gantt timeline', run: goTasks('timeline') },
       { id: 'go-calendar', label: 'Calendário', icon: Calendar, group: 'Ir para', run: () => setView('calendar') },
+      { id: 'go-stats', label: 'Estatísticas', icon: BarChart3, group: 'Ir para', keywords: 'produtividade gráficos relatório foco', run: () => setView('stats') },
       { id: 'go-trash', label: 'Lixeira', icon: Trash2, group: 'Ir para', run: () => setView('trash') },
       { id: 'go-settings', label: 'Configurações', icon: Settings, group: 'Ir para', keywords: 'tema aparência conta', run: () => setView('settings') },
       { id: 'break', label: 'Fazer uma pausa (5 min, com minigame)', icon: Coffee, group: 'Ações', keywords: 'pomodoro descanso intervalo jogo bolhas respirar', run: () => openBreak(5) },
@@ -639,6 +670,9 @@ export default function AppShell({
   const editor = (
     <NoteEditor
       note={selectedNote}
+      onCreateTasks={(noteId, items) => {
+        for (const item of items) tasksApi.createTask({ title: item.title, noteId, dueAt: item.dueAt })
+      }}
       folders={folders}
       noteTags={selectedNoteTags}
       focusMode={inFocus}
@@ -756,6 +790,9 @@ export default function AppShell({
         />
       )
       break
+    case 'stats':
+      content = <StatsView tasks={tasksApi.tasks} notes={notes} />
+      break
     case 'settings':
       content = <SettingsView user={user} plan={plan} onOpenPro={openPro} onExportAll={handleExportAll} />
       break
@@ -822,6 +859,7 @@ export default function AppShell({
   }, [appearanceTheme, handleCreateNote, openCreate, setPaletteOpen, setListFilter, setView, isMobile, sidebarOpen, setOpenMobile, setSidebarOpen, qc])
 
   return (
+    <PlanProvider value={planContext}>
     <NoteActionsProvider value={noteActions}>
     <TaskActionsProvider value={taskActions}>
       <PreviewBanner onSeePro={openPro} />
@@ -850,6 +888,7 @@ export default function AppShell({
           onChangeView={setView}
           onChangeFilter={handleChangeFilter}
           onCreateNote={handleCreateNote}
+          onOpenTemplates={() => setTemplateGallery('note')}
           onOpenPalette={() => setPaletteOpen(true)}
           focusPanel={<FocusPanel />}
           folders={
@@ -945,9 +984,18 @@ export default function AppShell({
         columns={tasksApi.columns}
         onCreate={tasksApi.createTask}
       />
+      <TemplateGallery
+        kind={templateGallery}
+        onKindChange={setTemplateGallery}
+        onClose={() => setTemplateGallery(null)}
+        onUseNote={createNoteWith}
+        onUseTask={createTaskFromTemplate}
+      />
+      <FocusSoundPlayer active={Boolean(focusSession && !focusSession.pausedAt)} />
       <GlobalContextMenu actions={globalMenu} />
       <BreakDialog />
     </TaskActionsProvider>
     </NoteActionsProvider>
+    </PlanProvider>
   )
 }

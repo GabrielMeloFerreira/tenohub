@@ -8,10 +8,11 @@ import { fail, ok, parseInput, type ActionFailure, type ActionResult } from '@/l
 import { deepEqual } from '@/lib/deep-equal'
 import { requireUser } from '@/server/auth'
 import { db } from '@/server/db'
-import { notes } from '@/server/db/schema'
+import { notes, shareSettings } from '@/server/db/schema'
 import type { Note } from '../types'
 import { countWords, extractPlainText, titleFromDoc } from '../utils'
 import { folderBelongsTo, getNoteForUser } from './queries'
+import { snapshotNote } from './snapshot'
 import {
   createNoteSchema,
   moveNoteSchema,
@@ -83,6 +84,9 @@ export async function updateNoteContent(
   if (!parsed.success) return parsed.failure
   const { id, baseVersion, content } = parsed.data
 
+  // Histórico: o que estava lá vira versão antes de ser substituído (uma a cada 10 min).
+  await snapshotNote(user.id, id)
+
   const [saved] = await db
     .update(notes)
     .set({
@@ -144,6 +148,10 @@ export async function setNoteShare(input: SetNoteShareInput): Promise<ActionResu
       .set({ shareToken })
       .where(and(eq(notes.id, id), eq(notes.userId, user.id)))
       .returning({ id: notes.id })
+    // Parar de compartilhar apaga senha e validade: um link novo começa sem elas.
+    if (row && shareToken === null) {
+      await db.delete(shareSettings).where(and(eq(shareSettings.noteId, id), eq(shareSettings.userId, user.id)))
+    }
     return row ? ok() : fail('not_found', NOTE_NOT_FOUND)
   } catch (e) {
     // Token repetido (índice único): na prática impossível com 128 bits aleatórios.

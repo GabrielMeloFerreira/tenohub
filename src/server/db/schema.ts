@@ -15,6 +15,8 @@ import {
 } from 'drizzle-orm/pg-core'
 import type { JSONContent } from '@tiptap/react'
 
+import type { Recurrence } from '@/features/tasks/recurrence'
+
 /*
  * Fonte da verdade do banco. Os tipos de domínio das features derivam daqui
  * (typeof notes.$inferSelect) através da fachada em features/[feature]/types.ts.
@@ -154,6 +156,9 @@ export const tasks = pgTable(
     // Evento de dia inteiro (sem hora): startAt/dueAt ficam ao meio-dia, como os prazos.
     allDay: boolean('all_day').notNull().default(false),
     location: text('location').notNull().default(''),
+    // Repetição ("toda semana", "todo mês no dia 10"…), validada pelo Zod. Tarefa: ao
+    // concluir, vai para a próxima data. Evento: aparece em cada repetição.
+    recurrence: jsonb('recurrence').$type<Recurrence>(),
     description: text('description').notNull().default(''),
     checklist: jsonb('checklist').$type<ChecklistItem[]>().notNull().default([]),
     // Soma das sessões de foco (Pomodoro) feitas nesta tarefa.
@@ -283,6 +288,123 @@ export const userPreferences = pgTable('user_preferences', {
   appearance: jsonb('appearance').$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+/**
+ * Histórico de versões das notas. Uma cópia do conteúdo é guardada antes de salvar por
+ * cima, no máximo uma a cada 10 minutos por nota (o começo de cada "sessão" de edição).
+ * Grátis vê 7 dias; Pro, 1 ano (o resto é apagado ao gravar uma versão nova).
+ */
+export const noteVersions = pgTable(
+  'note_versions',
+  {
+    id: uuid('id').primaryKey(),
+    noteId: uuid('note_id')
+      .notNull()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    title: text('title').notNull().default(''),
+    content: jsonb('content').$type<JSONContent>().notNull(),
+    wordCount: integer('word_count').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('note_versions_note_created_idx').on(t.noteId, t.createdAt), index('note_versions_user_idx').on(t.userId)]
+)
+
+/**
+ * Opções Pro do link compartilhado: senha (hash scrypt, nunca vai ao cliente) e validade.
+ * Fica fora de `notes` para não entrar na sincronização.
+ */
+export const shareSettings = pgTable('share_settings', {
+  noteId: uuid('note_id')
+    .primaryKey()
+    .references(() => notes.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull(),
+  passwordHash: text('password_hash'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  // Senha errada muitas vezes seguidas trava o link por um tempo (contra força bruta).
+  failedAttempts: integer('failed_attempts').notNull().default(0),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Link secreto do calendário (.ics) para assinar no Google, Apple ou Outlook (Pro). */
+export const calendarFeeds = pgTable(
+  'calendar_feeds',
+  {
+    userId: uuid('user_id').primaryKey(),
+    token: text('token').notNull(),
+    // Fuso de quem criou o link (ex.: America/Sao_Paulo): horários e repetições saem nele.
+    timezone: text('timezone').notNull().default('America/Sao_Paulo'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('calendar_feeds_token_idx').on(t.token)]
+)
+
+/** Modelos do usuário (Pro): nota (documento) ou tarefa (título, checklist, prioridade…). */
+export const templates = pgTable(
+  'templates',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').$type<'note' | 'task'>().notNull(),
+    name: text('name').notNull(),
+    content: jsonb('content').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('templates_user_idx').on(t.userId, t.kind),
+    check('templates_kind_check', sql`${t.kind} in ('note', 'task')`),
+  ]
+)
+
+/** Uso da IA por mês ("2027-01"): pedidos e tokens, para o limite do plano. */
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    userId: uuid('user_id').notNull(),
+    period: text('period').notNull(),
+    requests: integer('requests').notNull().default(0),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.period] })]
+)
+
+/**
+ * Assinaturas à parte do Pro (hoje só a IA, no estilo "Notion AI"). Mesma lógica de
+ * `subscriptions`: gravada só pelo webhook do Stripe.
+ */
+export const addonSubscriptions = pgTable(
+  'addon_subscriptions',
+  {
+    userId: uuid('user_id').notNull(),
+    addon: text('addon').$type<'ai'>().notNull(),
+    status: text('status').notNull().default('inactive'),
+    currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+    provider: text('provider'),
+    externalId: text('external_id'),
+    customerId: text('customer_id'),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.addon] }), check('addon_subscriptions_addon_check', sql`${t.addon} in ('ai')`)]
+)
+
+/**
+ * Pro de cortesia (dono, amigos, parceiros): liberado pelo e-mail, sem pagamento e sem
+ * passar pelo Stripe. Gerenciado no SQL Editor do Supabase (ver README). Vale só para
+ * e-mail confirmado; sem expires_at, não expira. Dá para liberar antes de a pessoa criar
+ * a conta. E-mail sempre em minúsculas (a restrição recusa o resto).
+ */
+export const proGrants = pgTable(
+  'pro_grants',
+  {
+    email: text('email').primaryKey(),
+    note: text('note').notNull().default(''),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('pro_grants_email_lowercase', sql`${t.email} = lower(btrim(${t.email}))`)]
+)
 
 /*
  * Agnóstica ao gateway de propósito. externalId + provider guardam a referência de

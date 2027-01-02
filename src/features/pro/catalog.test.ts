@@ -6,7 +6,7 @@ import {
   monthlyEquivalentCents,
   PLAN_COMPARISON,
   PRO_PRICES,
-  yearlyFreeMonths,
+  yearlyDiscountPercent,
   yearlySavingsCents,
 } from './catalog'
 
@@ -27,10 +27,12 @@ describe('preços do Pro', () => {
     expect(yearlySavingsCents()).toBeGreaterThan(0)
   })
 
-  it('"meses grátis" do anual bate com a economia', () => {
-    const months = yearlyFreeMonths()
-    expect(months * PRO_PRICES.monthly.totalCents).toBeLessThanOrEqual(yearlySavingsCents())
-    expect((months + 1) * PRO_PRICES.monthly.totalCents).toBeGreaterThan(yearlySavingsCents())
+  it('R$ 29,99 por mês; anual R$ 300 (R$ 25/mês, 17% de desconto)', () => {
+    expect(brl(PRO_PRICES.monthly.totalCents)).toBe('R$ 29,99')
+    expect(brl(PRO_PRICES.yearly.totalCents)).toBe('R$ 300')
+    expect(brl(monthlyEquivalentCents('yearly'))).toBe('R$ 25')
+    expect(yearlyDiscountPercent()).toBe(17)
+    expect(brl(yearlySavingsCents())).toBe('R$ 59,88')
   })
 
   it('a tabela de comparação não repete recurso', () => {

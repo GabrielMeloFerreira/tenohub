@@ -1,10 +1,11 @@
 import 'server-only'
 
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import Stripe from 'stripe'
 
+import { AI_ADDON } from '@/features/ai/catalog'
 import { db } from '@/server/db'
-import { billingGrants, subscriptions } from '@/server/db/schema'
+import { addonSubscriptions, billingGrants, subscriptions } from '@/server/db/schema'
 import { PRO_PRICES, type BillingCycle, type PaymentMethod } from '../catalog'
 
 /*
@@ -70,10 +71,61 @@ export function checkoutSessionParams({
           product_data: {
             name: `Tenohub Pro · ${price.label}`,
             description: card
-              ? 'Temas Pro, cor de destaque e automações ilimitadas. Renova automaticamente.'
-              : `Temas Pro, cor de destaque e automações ilimitadas por ${price.months === 1 ? '1 mês' : `${price.months} meses`}.`,
+              ? 'IA, histórico de versões, estatísticas, temas e todos os recursos Pro. Renova automaticamente.'
+              : `IA, histórico de versões, estatísticas, temas e todos os recursos Pro por ${price.months === 1 ? '1 mês' : `${price.months} meses`}.`,
           },
           ...(card ? { recurring: { interval: INTERVAL[cycle] } } : {}),
+        },
+      },
+    ],
+    client_reference_id: userId,
+    ...(customerId ? { customer: customerId } : email ? { customer_email: email } : {}),
+    ...(card ? {} : { customer_creation: 'always' as const }),
+    metadata,
+    ...(card ? { subscription_data: { metadata } } : { payment_intent_data: { metadata } }),
+    ...(card ? {} : { payment_method_options: { pix: { expires_after_seconds: 60 * 60 } } }),
+    locale: 'pt-BR',
+    allow_promotion_codes: true,
+    success_url: `${siteUrl}/?tela=pro&checkout=sucesso`,
+    cancel_url: `${siteUrl}/?tela=pro&checkout=cancelado`,
+  }
+}
+
+/**
+ * Checkout da assinatura de IA ("Tenohub IA"): cartão todo mês ou Pix que libera 1 mês.
+ * `product: 'ai'` nos metadados separa estes eventos dos do Pro no webhook.
+ */
+export function aiCheckoutSessionParams({
+  userId,
+  email,
+  customerId,
+  method,
+  siteUrl,
+}: {
+  userId: string
+  email: string | null
+  customerId: string | null
+  method: PaymentMethod
+  siteUrl: string
+}): Stripe.Checkout.SessionCreateParams {
+  const card = method === 'card'
+  const metadata = { userId, product: 'ai', method }
+  return {
+    mode: card ? 'subscription' : 'payment',
+    allowed_payment_method_types: [method],
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: 'brl',
+          unit_amount: AI_ADDON.monthlyCents,
+          product_data: {
+            name: `${AI_ADDON.name} · Mensal`,
+            description: card
+              ? 'Mais pedidos de IA por mês nas suas notas. Renova automaticamente.'
+              : 'Mais pedidos de IA por mês nas suas notas, por 1 mês.',
+          },
+          ...(card ? { recurring: { interval: 'month' as const } } : {}),
         },
       },
     ],
@@ -183,7 +235,73 @@ async function userForCustomer(customerId: string | null) {
     .from(subscriptions)
     .where(eq(subscriptions.customerId, customerId))
     .limit(1)
-  return row?.userId ?? null
+  if (row) return row.userId
+  const [addon] = await db
+    .select({ userId: addonSubscriptions.userId })
+    .from(addonSubscriptions)
+    .where(eq(addonSubscriptions.customerId, customerId))
+    .limit(1)
+  return addon?.userId ?? null
+}
+
+async function addonRow(userId: string) {
+  const [row] = await db
+    .select()
+    .from(addonSubscriptions)
+    .where(and(eq(addonSubscriptions.userId, userId), eq(addonSubscriptions.addon, 'ai')))
+    .limit(1)
+  return row ?? null
+}
+
+/** Pix da IA pago: soma 1 mês (idempotente pela sessão, como o do Pro). */
+async function grantAiPeriod(userId: string, sessionId: string, customerId: string | null) {
+  await db.transaction(async (tx) => {
+    const [fresh] = await tx
+      .insert(billingGrants)
+      .values({ sessionId, userId })
+      .onConflictDoNothing()
+      .returning({ sessionId: billingGrants.sessionId })
+    if (!fresh) return
+
+    await tx.insert(addonSubscriptions).values({ userId, addon: 'ai' }).onConflictDoNothing()
+    const [row] = await tx
+      .select()
+      .from(addonSubscriptions)
+      .where(and(eq(addonSubscriptions.userId, userId), eq(addonSubscriptions.addon, 'ai')))
+      .for('update')
+    const now = new Date()
+    const valid = row?.status === 'active' && row.currentPeriodEnd && row.currentPeriodEnd > now
+    await tx
+      .update(addonSubscriptions)
+      .set({
+        status: 'active',
+        currentPeriodEnd: addMonths(valid ? row.currentPeriodEnd! : now, AI_ADDON.months),
+        provider: 'stripe',
+        externalId: sessionId,
+        customerId: customerId ?? row?.customerId ?? null,
+      })
+      .where(and(eq(addonSubscriptions.userId, userId), eq(addonSubscriptions.addon, 'ai')))
+  })
+}
+
+/** Assinatura da IA no cartão: mesma regra do Pro (evento antigo não derruba a ativa). */
+async function syncAiSubscription(userId: string, sub: Stripe.Subscription) {
+  const row = await addonRow(userId)
+  const live = sub.status === 'active' || sub.status === 'trialing'
+  if (row && row.externalId !== sub.id && !live) return
+  const values = {
+    userId,
+    addon: 'ai' as const,
+    status: sub.status,
+    currentPeriodEnd: periodEnd(sub),
+    provider: 'stripe',
+    externalId: sub.id,
+    customerId: idOf(sub.customer) ?? row?.customerId ?? null,
+  }
+  await db
+    .insert(addonSubscriptions)
+    .values(values)
+    .onConflictDoUpdate({ target: [addonSubscriptions.userId, addonSubscriptions.addon], set: values })
 }
 
 const CYCLES = new Set<string>(['monthly', 'yearly'])
@@ -197,6 +315,15 @@ export async function applyStripeEvent(event: Stripe.Event, stripe: Pick<Stripe,
       const userId = session.client_reference_id ?? session.metadata?.userId ?? null
       if (!userId) return
       const customerId = idOf(session.customer)
+      if (session.metadata?.product === 'ai') {
+        if (session.mode === 'payment') {
+          if (session.payment_status === 'paid') await grantAiPeriod(userId, session.id, customerId)
+        } else {
+          const id = idOf(session.subscription)
+          if (id) await syncAiSubscription(userId, await stripe.subscriptions.retrieve(id))
+        }
+        return
+      }
       if (session.mode === 'payment') {
         // Pix confirmado agora ou depois (async_payment_succeeded): só libera pago.
         const cycle = session.metadata?.cycle
@@ -220,7 +347,8 @@ export async function applyStripeEvent(event: Stripe.Event, stripe: Pick<Stripe,
       if (!userId) return
       // Os eventos podem chegar fora de ordem: vale o estado atual no Stripe.
       const sub = event.type === 'customer.subscription.deleted' ? payload : await stripe.subscriptions.retrieve(payload.id)
-      await syncSubscription(userId, sub)
+      if (payload.metadata?.product === 'ai') await syncAiSubscription(userId, sub)
+      else await syncSubscription(userId, sub)
       return
     }
     default:

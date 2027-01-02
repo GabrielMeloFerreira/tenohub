@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   Bell,
+  CalendarSync,
   FolderDown,
   KeyRound,
   Keyboard,
@@ -30,6 +31,7 @@ import ProCard from '@/features/appearance/components/ProCard'
 import { endPreview } from '@/features/appearance/store'
 import InstallCard from '@/features/pwa/InstallCard'
 import NotificationSettings from '@/features/reminders/components/NotificationSettings'
+import CalendarFeedSettings from '@/features/tasks/components/CalendarFeedSettings'
 import type { PlanInfo } from '@/lib/plan'
 import { staggerRef } from '@/lib/stagger'
 import { toast } from '@/lib/toast'
@@ -55,6 +57,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'perfil', label: 'Perfil', description: 'Como você aparece no app.', icon: User },
   { id: 'aparencia', label: 'Aparência', description: 'Tema, cor de destaque, tamanho e fonte do texto.', icon: Palette },
   { id: 'notificacoes', label: 'Notificações', description: 'Lembretes de notas e tarefas neste aparelho.', icon: Bell },
+  { id: 'calendario', label: 'Calendário externo', description: 'Veja eventos e tarefas no Google Agenda, Apple ou Outlook.', icon: CalendarSync },
   { id: 'aplicativo', label: 'Aplicativo', description: 'Instalar o Tenohub no celular ou no computador.', icon: Smartphone },
   { id: 'plano', label: 'Plano', description: 'Seu plano e o que o Pro oferece.', icon: Sparkles },
   { id: 'dados', label: 'Seus dados', description: 'Exportar e guardar uma cópia das suas notas e tarefas.', icon: FolderDown },
@@ -217,6 +220,8 @@ function SectionContent({
       return <AppearanceSettings isPro={plan.tier === 'pro'} />
     case 'notificacoes':
       return <NotificationSettings />
+    case 'calendario':
+      return <CalendarFeedSettings />
     case 'aplicativo':
       return <InstallCard />
     case 'plano':

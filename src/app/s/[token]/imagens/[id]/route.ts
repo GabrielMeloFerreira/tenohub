@@ -2,6 +2,7 @@ import { collectImageIds, isImageId } from '@/features/images/constants'
 import { signedSharedImageUrl } from '@/features/images/server/storage'
 import { SHARE_TOKEN_RE } from '@/features/notes/server/schema'
 import { getSharedNote } from '@/features/notes/server/queries'
+import { sharedAccess } from '@/features/notes/server/share-access'
 
 const SIGNED_SECONDS = 60 * 60
 const REDIRECT_CACHE_SECONDS = 50 * 60
@@ -22,6 +23,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
 
   const note = await getSharedNote(token)
   if (!note || !collectImageIds(note.content).includes(id)) return notFound()
+  // Link vencido ou com senha ainda não digitada neste navegador: nada de imagem.
+  if ((await sharedAccess(token, note)) !== 'ok') return notFound()
 
   const url = await signedSharedImageUrl(note.userId, id, SIGNED_SECONDS)
   if (!url) return notFound()

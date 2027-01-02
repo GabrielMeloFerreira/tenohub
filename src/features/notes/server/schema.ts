@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { JSONContent } from '@tiptap/react'
 
-const contentSchema = z.custom<JSONContent>(
+export const contentSchema = z.custom<JSONContent>(
   (v) =>
     typeof v === 'object' &&
     v !== null &&

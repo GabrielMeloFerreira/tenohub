@@ -16,12 +16,14 @@ import {
   PRO_PRICES,
   formatBRL,
   monthlyEquivalentCents,
-  yearlyFreeMonths,
+  yearlyDiscountPercent,
   yearlySavingsCents,
   type BillingCycle,
   type PaymentMethod,
 } from '../catalog'
-import { openBillingPortal, startCheckout } from '../server/actions'
+import { openBillingPortal, startAiCheckout, startCheckout } from '../server/actions'
+import { AI_ADDON, AI_LIMITS, type AiStatus } from '@/features/ai/catalog'
+import { getAiStatus } from '@/features/ai/server/actions'
 
 export type CheckoutReturn = 'sucesso' | 'cancelado'
 
@@ -43,7 +45,7 @@ const longDate = (date: Date) =>
  * página do Stripe (startCheckout); a volta cai aqui com ?checkout=sucesso|cancelado.
  */
 export default function ProView({ plan, billing, checkoutReturn, onDismissCheckoutReturn, onTryThemes }: ProViewProps) {
-  const paying = plan.tier === 'pro' && plan.trialDaysLeft === null
+  const paying = plan.tier === 'pro' && plan.trialDaysLeft === null && !plan.courtesy
   const trialing = plan.tier === 'pro' && plan.trialDaysLeft !== null
 
   return (
@@ -55,7 +57,19 @@ export default function ProView({ plan, billing, checkoutReturn, onDismissChecko
           <CheckoutReturnBanner status={checkoutReturn} paying={paying} onDismiss={onDismissCheckoutReturn} />
         )}
 
-        {paying ? (
+        {plan.courtesy ? (
+          <>
+            <StatusCard
+              title="Você é Pro · cortesia"
+              text={
+                plan.courtesy.until
+                  ? `Seu Pro foi liberado de presente até ${longDate(plan.courtesy.until)}. Para continuar depois disso, é só assinar abaixo.`
+                  : 'Seu Pro foi liberado de presente e não expira. Todos os recursos Pro estão liberados, sem pagar nada.'
+              }
+            />
+            {plan.courtesy.until && <Checkout enabled={billing.enabled} />}
+          </>
+        ) : paying ? (
           billing.method === 'card' ? (
             <StatusCard
               title="Você é Pro"
@@ -86,6 +100,8 @@ export default function ProView({ plan, billing, checkoutReturn, onDismissChecko
           </>
         )}
 
+        <AiAddonCard enabled={billing.enabled} />
+
         <Comparison />
 
         {plan.tier !== 'pro' && (
@@ -111,11 +127,11 @@ function Hero() {
           <Sparkles size={14} /> Tenohub Pro
         </p>
         <h2 className="mt-2 font-serif text-3xl leading-tight md:text-4xl">
-          Deixe o Tenohub com a <em>sua</em> cara.
+          O Tenohub <em>completo</em>, do seu jeito.
         </h2>
         <p className="mt-2 max-w-xl text-sm text-white/85 md:text-base">
-          Temas com gradiente, cor de destaque do seu jeito e automações sem limite. Notas e tarefas continuam
-          ilimitadas em qualquer plano.
+          IA nas suas notas, histórico de versões, estatísticas, seu calendário no Google e muito mais. Notas e
+          tarefas continuam ilimitadas em qualquer plano.
         </p>
         <ul className="mt-5 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
           {PRO_PERKS.map((perk) => (
@@ -204,7 +220,7 @@ function CheckoutReturnBanner({
     status === 'cancelado'
       ? ['Pagamento cancelado', 'Nada foi cobrado. Você pode tentar de novo quando quiser.']
       : paying
-        ? ['Pronto, você é Pro! 🎉', 'Os temas Pro, a cor de destaque e as automações ilimitadas já estão liberados.']
+        ? ['Pronto, você é Pro! 🎉', 'A IA, o histórico de versões, as estatísticas e todos os recursos Pro já estão liberados.']
         : waiting
           ? ['Pagamento recebido, liberando o Pro…', 'Isso leva alguns segundos (no Pix, até o banco confirmar).']
           : ['Ainda confirmando o pagamento', 'Assim que o Stripe confirmar, o Pro é liberado — pode fechar esta tela. Se demorar, fale com a gente.']
@@ -299,7 +315,7 @@ function Checkout({ enabled, onlyPix = false }: { enabled: boolean; onlyPix?: bo
   const [pending, startTransition] = useTransition()
 
   const price = PRO_PRICES[cycle]
-  const freeMonths = yearlyFreeMonths()
+  const discount = yearlyDiscountPercent()
 
   function choose<T>(set: (v: T) => void, value: T) {
     set(value)
@@ -332,9 +348,9 @@ function Checkout({ enabled, onlyPix = false }: { enabled: boolean; onlyPix?: bo
                 <OptionCard key={c} name="cycle" value={c} checked={cycle === c} onSelect={() => choose(setCycle, c)}>
                   <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                     {p.label}
-                    {c === 'yearly' && freeMonths > 0 && (
+                    {c === 'yearly' && discount > 0 && (
                       <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
-                        {freeMonths === 1 ? '1 mês grátis' : `${freeMonths} meses grátis`}
+                        {discount}% de desconto
                       </span>
                     )}
                   </span>
@@ -499,6 +515,89 @@ function Comparison() {
           </tbody>
         </table>
       </div>
+    </section>
+  )
+}
+
+/** Assinatura de IA à parte ("Tenohub IA"), para quem usa muito. Vale com ou sem o Pro. */
+function AiAddonCard({ enabled }: { enabled: boolean }) {
+  const [status, setStatus] = useState<AiStatus | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [pending, startTransition] = useTransition()
+
+  useEffect(() => {
+    getAiStatus()
+      .then((r) => r.ok && setStatus(r.status))
+      .catch(() => undefined)
+  }, [])
+
+  function buy(method: PaymentMethod) {
+    setNotice(null)
+    startTransition(async () => {
+      try {
+        const result = await startAiCheckout({ method })
+        if (result.ok) window.location.assign(result.url)
+        else setNotice(result.message)
+      } catch {
+        setNotice('Não foi possível falar com o servidor. Verifique a conexão e tente de novo.')
+      }
+    })
+  }
+
+  const active = status?.source === 'addon'
+  return (
+    <section className="mt-8 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground">
+      <div className="flex flex-wrap items-start gap-4 p-5">
+        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <Sparkles size={18} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-base font-semibold text-foreground">{AI_ADDON.name}</h3>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Para quem usa muito a IA: {AI_LIMITS.addon} pedidos por mês (no grátis são {AI_LIMITS.free}; no Pro, {AI_LIMITS.pro}).
+            Vale com ou sem o Pro.
+          </p>
+          {status && (
+            <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+              Neste mês: {status.used} de {status.limit} pedidos
+              {active && status.addonUntil ? ` · assinatura ativa até ${longDate(status.addonUntil)}` : ''}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-col items-end gap-2">
+          <p className="text-2xl font-semibold text-foreground">
+            {formatBRL(AI_ADDON.monthlyCents)}
+            <span className="text-sm font-normal text-muted-foreground">/mês</span>
+          </p>
+          {active ? (
+            <ManageButton />
+          ) : (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => buy('pix')}
+                className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-60"
+              >
+                1 mês no Pix
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => buy('card')}
+                className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
+              >
+                {pending ? 'Abrindo…' : 'Assinar no cartão'}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      {(notice || !enabled) && (
+        <p className="border-t border-border bg-muted/40 px-5 py-2.5 text-xs text-muted-foreground">
+          {notice ?? 'O pagamento ainda está sendo configurado.'}
+        </p>
+      )}
     </section>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useIsMutating } from '@tanstack/react-query'
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
 import { NotebookPen, Plus } from 'lucide-react'
@@ -18,7 +18,16 @@ import { useHasQueuedSave } from '../hooks/useNotes'
 import { noteIdOf } from '../sync/pending'
 import type { Note } from '../types'
 import { countChars, countWords, ensureTitleBodyDoc, extractPlainText, toPlainDoc } from '../utils'
+import { toast } from '@/lib/toast'
 import EditorContextMenu from './EditorContextMenu'
+import NoteHistoryDialog from './NoteHistoryDialog'
+import AiMenu from '@/features/ai/components/AiMenu'
+import AiResultDialog, { type AiApply } from '@/features/ai/components/AiResultDialog'
+import { textToBlocks, type AiRequest } from '@/features/ai/client'
+import type { AiAction } from '@/features/ai/catalog'
+import { blocksToMarkdown } from '../export/markdown'
+import { useRequirePro } from '@/features/pro/plan-context'
+import { useUserTemplates } from '@/features/templates/hooks'
 import NoteMetaBar from './NoteMetaBar'
 import NoteStatusBar from './NoteStatusBar'
 import NoteTopBar from './NoteTopBar'
@@ -55,6 +64,8 @@ export interface NoteEditorProps {
   topBarExtra?: React.ReactNode
   /** Botão das tarefas da nota (no topo, junto do lembrete). */
   tasksButton?: React.ReactNode
+  /** IA › Transformar em tarefas: cria as escolhidas, ligadas à nota. */
+  onCreateTasks?: (noteId: string, items: { title: string; dueAt: Date | null }[]) => void
   emptyText?: string
 }
 
@@ -83,11 +94,70 @@ export default function NoteEditor({
   onCreateNote,
   topBarExtra,
   tasksButton,
+  onCreateTasks,
   emptyText = 'Selecione uma nota ou crie uma nova.',
 }: NoteEditorProps) {
   const mod = useIsMac() ? '⌘' : 'Ctrl'
   // Nota carregada no editor (id + versão do servidor em que o conteúdo se baseia).
   const loaded = useRef<{ id: string; version: number } | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const requirePro = useRequirePro()
+  const { save: saveTemplate } = useUserTemplates()
+  const aiRunCount = useRef(0)
+  const [aiRun, setAiRun] = useState<
+    { id: number; request: AiRequest; scope: 'note' | 'selection'; range: { from: number; to: number } } | null
+  >(null)
+
+  /** Pede algo à IA sobre a seleção (se houver) ou sobre a nota inteira. */
+  function startAi(action: AiAction, opts: { instruction?: string; language?: string } = {}) {
+    if (!editor) return
+    const { from, to, empty } = editor.state.selection
+    const json = toPlainDoc(editor.getJSON())
+    const useSelection = !empty && action !== 'tasks' && action !== 'continue'
+    let text: string
+    let range: { from: number; to: number }
+    if (useSelection) {
+      const slice = editor.state.doc.cut(from, to).toJSON() as JSONContent
+      text = blocksToMarkdown(slice.content) || editor.state.doc.textBetween(from, to, '\n\n')
+      range = { from, to }
+    } else {
+      const titleEnd = editor.state.doc.firstChild?.nodeSize ?? 0
+      const body = blocksToMarkdown(json.content?.slice(1))
+      // Para achar tarefas, o título também ajuda a entender o contexto.
+      text = action === 'tasks' ? `${note?.title ?? ''}\n\n${body}` : body
+      range = { from: titleEnd, to: editor.state.doc.content.size }
+    }
+    if (!text.trim()) {
+      toast('Escreva algo na nota antes de usar a IA.')
+      return
+    }
+    aiRunCount.current += 1
+    setAiRun({ id: aiRunCount.current, request: { action, text, ...opts }, scope: useSelection ? 'selection' : 'note', range })
+  }
+
+  function applyAi(text: string, how: AiApply) {
+    if (!editor || !aiRun || !note) return
+    const blocks = textToBlocks(text)
+    if (blocks.length === 0) return
+    const size = editor.state.doc.content.size
+    const clamp = (n: number) => Math.max(0, Math.min(n, size))
+    const range = { from: clamp(aiRun.range.from), to: clamp(aiRun.range.to) }
+    const chain = editor.chain().focus()
+    if (how === 'replace') {
+      const $from = editor.state.doc.resolve(range.from)
+      const inline = aiRun.scope === 'selection' && $from.sameParent(editor.state.doc.resolve(range.to)) && blocks.length === 1 && blocks[0].type === 'paragraph'
+      chain.insertContentAt(range, inline ? text.trim() : blocks).run()
+    } else if (how === 'insert-top') {
+      chain.insertContentAt(range.from, { type: 'callout', content: blocks }).run()
+    } else if (how === 'insert-end') {
+      chain.insertContentAt(size, blocks).run()
+    } else {
+      // Abaixo do bloco onde a seleção termina.
+      const $to = editor.state.doc.resolve(range.to)
+      chain.insertContentAt($to.depth > 0 ? $to.after(1) : range.to, blocks).run()
+    }
+    onFlush(note.id)
+  }
 
   // Área que rola e coluna do texto: ao trocar de nota, volta ao topo e o texto entra
   // com um fade (o editor é o mesmo; só o documento muda).
@@ -206,6 +276,7 @@ export default function NoteEditor({
     // como uma tela empilhada sobre a lista.
     <div className="flex h-full w-full min-w-0 flex-1 animate-appear flex-col overflow-hidden bg-background max-md:animate-enter-right">
       <NoteTopBar
+        noteId={id}
         title={note.title}
         folders={folders}
         folderId={note.folderId}
@@ -238,12 +309,55 @@ export default function NoteEditor({
         onPrint={() => {
           if (editor) void printNote(note.title, editor.getHTML())
         }}
+        onShowHistory={() => setHistoryOpen(true)}
+        onSaveAsTemplate={() => {
+          if (!editor || !requirePro('Salvar como modelo')) return
+          void saveTemplate({ kind: 'note', name: (note.title || 'Modelo sem título').slice(0, 80), content: toPlainDoc(editor.getJSON()) })
+        }}
         onBack={onBack}
         extra={topBarExtra}
         tasksButton={tasksButton}
+        aiButton={<AiMenu hasSelection={() => Boolean(editor && !editor.state.selection.empty)} onRun={startAi} />}
+      />
+
+      <AiResultDialog
+        run={aiRun}
+        onClose={() => setAiRun(null)}
+        onApply={applyAi}
+        onCreateTasks={(items) => {
+          onCreateTasks?.(
+            id,
+            items.map((i) => {
+              const [y, m, d] = (i.due ?? '').split('-').map(Number)
+              return { title: i.title, dueAt: i.due ? new Date(y, m - 1, d, 12) : null }
+            })
+          )
+          toast(`${items.length} ${items.length === 1 ? 'tarefa criada' : 'tarefas criadas'}`, {
+            type: 'success',
+            description: 'Ligadas a esta nota. Veja no botão de tarefas no topo.',
+          })
+        }}
       />
 
       <ToolBar editor={editor} />
+
+      <NoteHistoryDialog
+        key={id}
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        noteId={id}
+        getCurrentContent={() => (editor ? toPlainDoc(editor.getJSON()) : null)}
+        onRestore={(content, createdAt) => {
+          if (!editor) return
+          // Vira uma edição normal: salva, sincroniza e Ctrl+Z desfaz.
+          editor.commands.setContent(ensureTitleBodyDoc(content), { emitUpdate: true })
+          onFlush(id)
+          toast(`Versão de ${createdAt.toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} restaurada`, {
+            description: 'O que estava antes foi guardado no histórico.',
+            action: { label: 'Desfazer', onClick: () => editor.commands.undo() },
+          })
+        }}
+      />
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         {/* Coluna centralizada (largura confortável de leitura) ou a tela toda. */}
@@ -265,7 +379,7 @@ export default function NoteEditor({
             onRemoveTag={(tagId) => onRemoveTag(id, tagId)}
             suggestionsFor={(query) => tagSuggestions(id, query)}
           />
-          <EditorContextMenu editor={editor}>
+          <EditorContextMenu editor={editor} onAi={startAi}>
             <EditorContent editor={editor} className="text-foreground" />
           </EditorContextMenu>
         </div>

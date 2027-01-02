@@ -2,8 +2,10 @@
 
 import { useState, useSyncExternalStore } from 'react'
 import {
+  BarChart3,
   Calendar,
   CheckSquare,
+  LayoutTemplate,
   LogOut,
   NotebookText,
   PanelLeftClose,
@@ -23,6 +25,7 @@ import {
   SidebarGroupContent,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -54,6 +57,8 @@ interface NavSidebarProps {
   onChangeView: (view: View) => void
   onChangeFilter: (filter: ListFilter) => void
   onCreateNote: () => void
+  /** Galeria de modelos (nota e tarefa). */
+  onOpenTemplates: () => void
   onOpenPalette: () => void
   /** Sessão de foco em andamento (painel estilo "conectado em voz" do Discord). */
   focusPanel?: React.ReactNode
@@ -73,6 +78,7 @@ export default function NavSidebar({
   onChangeView,
   onChangeFilter,
   onCreateNote,
+  onOpenTemplates,
   onOpenPalette,
   focusPanel,
   width,
@@ -107,6 +113,7 @@ export default function NavSidebar({
                   {plan.trialDaysLeft !== null && (
                     <span className="truncate">· {plan.trialDaysLeft} dias de teste</span>
                   )}
+                  {plan.courtesy && <span className="truncate">· cortesia</span>}
                 </>
               ) : (
                 <span className="truncate" title={user.email}>
@@ -150,6 +157,9 @@ export default function NavSidebar({
                   <Plus />
                   <span>Nova nota</span>
                 </SidebarMenuButton>
+                <SidebarMenuAction onClick={go(onOpenTemplates)} aria-label="Nova nota de modelo" title="Nova nota de modelo">
+                  <LayoutTemplate />
+                </SidebarMenuAction>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
@@ -188,6 +198,12 @@ export default function NavSidebar({
                 >
                   <Calendar />
                   <span>Calendário</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton isActive={view === 'stats'} onClick={go(() => onChangeView('stats'))}>
+                  <BarChart3 />
+                  <span>Estatísticas</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -271,7 +287,7 @@ function UpgradeCard({ onOpen }: { onOpen: () => void }) {
       </button>
       <p className="relative text-xs font-semibold">Tenohub Pro</p>
       <p className="relative mt-0.5 mb-2 text-[11px] leading-snug text-white/85">
-        Temas exclusivos, cor de destaque e automações ilimitadas.
+        IA nas notas, histórico de versões, estatísticas e muito mais.
       </p>
       <button
         type="button"
